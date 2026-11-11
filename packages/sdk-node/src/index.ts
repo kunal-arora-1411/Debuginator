@@ -8,6 +8,7 @@ import { createCaptureEngine, type CaptureEngine } from "./capture.js";
 import type { RawCapture } from "./raw-capture.js";
 import { FoldTable } from "./worker/fold.js";
 import { fingerprintOfError, processCapture } from "./worker/pipeline.js";
+import { StackCache } from "./worker/stack-cache.js";
 import { buildLogEntry } from "./worker/log.js";
 import { buildEnvelope, encodeEnvelope, splitLogsIntoBatches } from "./worker/serialize.js";
 import { createLogApi, type LogApi } from "./logger.js";
@@ -42,6 +43,20 @@ export {
 } from "./integrations/express.js";
 export { createLogApi, type LogApi, type LogFields } from "./logger.js";
 export { createLogStream, type LogStreamOptions } from "./integrations/log-stream.js";
+
+/**
+ * The longest one fold pass holds the event loop. Errors are folded a slice at a time as they
+ * arrive, never a whole flush window at once, so a storm of tens of thousands of errors does not
+ * freeze the host application for the length of that work.
+ */
+const FOLD_SLICE_MS = 3;
+/**
+ * The longest a fold pass runs while the ring is more than half full: errors are arriving faster
+ * than short passes fold them, and a slightly longer pause now beats dropping errors later.
+ */
+const FOLD_SLICE_UNDER_PRESSURE_MS = 10;
+/** How many captures a fold pass takes between clock checks. */
+const FOLD_CHUNK = 16;
 
 // Read from this package's own package.json (one level up from both src/ and dist/) so the version
 // the backend sees can never drift from the version that was published.
@@ -78,6 +93,12 @@ export function init(rawConfig: unknown): BugBusterClient {
   const suppression = new SuppressionState();
   // Errors fingerprinted early, to name them in a response header; the flush reuses the result.
   const fingerprintCache = new WeakMap<Error, string>();
+  // Fingerprint and top frame per stack: a repeated error is parsed and hashed once.
+  const stackCache = new StackCache(config.project);
+  // Fingerprints first seen since the last flush drained the fold table.
+  let newFingerprintsThisWindow = new Set<string>();
+  // Log lines that reached the error ring — only if an engine was built without a logRing.
+  let strayLogs: LogEntry[] = [];
 
   const serviceContext: ServiceContext = {
     name: config.project,
@@ -97,12 +118,82 @@ export function init(rawConfig: unknown): BugBusterClient {
         apiKey: config.apiKey,
       });
 
+  /**
+   * Errors are folded soon after they are captured, a short slice at a time, rather than held in
+   * the ring until the flush. The ring then only ever holds the errors of the last few moments, so
+   * its byte cap is reached only if errors keep arriving faster than they can be folded; and no
+   * single pass freezes the app for long. Memory is bounded by the fold table (distinct
+   * fingerprints, capped by maxLiveFingerprints), not by how many times an error repeats.
+   */
+  function foldOne(raw: RawCapture): void {
+    if (raw.kind === "log") {
+      strayLogs.push(buildLogEntry(raw, serviceContext));
+      return;
+    }
+    processCapture(raw, {
+      foldTable,
+      fingerprintCache,
+      stackCache,
+      seenFingerprints,
+      newFingerprintsThisFlush: newFingerprintsThisWindow,
+      serviceContext,
+    });
+  }
+
+  /** Folds captures for one slice of time, at most `max` of them. Returns how many it folded. */
+  function foldSlice(max: number): number {
+    const budgetMs =
+      ring.usedBytes * 2 > ring.capacityBytes ? FOLD_SLICE_UNDER_PRESSURE_MS : FOLD_SLICE_MS;
+    const deadline = performance.now() + budgetMs;
+    let folded = 0;
+    while (folded < max && ring.length > 0) {
+      for (const raw of ring.take(Math.min(FOLD_CHUNK, max - folded))) {
+        foldOne(raw);
+        folded++;
+      }
+      if (performance.now() >= deadline) break;
+    }
+    return folded;
+  }
+
+  let foldScheduled = false;
+  function scheduleFold(): void {
+    if (foldScheduled) return;
+    foldScheduled = true;
+    // Unref'd, like the flush timer: folding must never be what keeps the process alive.
+    setImmediate(foldPass).unref();
+  }
+  function foldPass(): void {
+    foldScheduled = false;
+    try {
+      foldSlice(Infinity);
+    } catch {
+      // Never throw into the event loop from the SDK (ingest-pipeline.md §3.1 rule 1).
+    }
+    if (ring.length > 0) scheduleFold();
+  }
+
+  /**
+   * Folds what is in the ring now, yielding between slices. Errors captured meanwhile are left for
+   * the next window, so a storm that never lets up cannot keep a flush from sending.
+   */
+  async function foldBacklog(): Promise<void> {
+    let remaining = ring.length;
+    while (remaining > 0 && ring.length > 0) {
+      remaining -= foldSlice(remaining);
+      if (remaining > 0 && ring.length > 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+  }
+
   const engine = createCaptureEngine({
     ring,
     logRing,
     sampler,
     counters,
     minLogLevel: config.minLogLevel,
+    onCapture: scheduleFold,
   });
   let retryAfterUntilMs = 0;
 
@@ -145,30 +236,23 @@ export function init(rawConfig: unknown): BugBusterClient {
   async function flushOnce(): Promise<void> {
     // X-BB-Retry-After (§7.1): honor a server-requested pause before attempting to send again.
     // Capture/fold keep running underneath — only the network send is withheld, and the ring's
-    // own byte cap is what protects memory if the pause outlasts the buffer.
+    // own byte cap is what protects memory if the pause outlasts the buffer. Folding goes on
+    // during the pause, so errors are counted in the fold table rather than piling up in the ring.
     if (Date.now() < retryAfterUntilMs) return;
 
-    const raws = ring.drain();
-    const logs: LogEntry[] = [];
-    const newFingerprintsThisFlush = new Set<string>();
-    for (const raw of raws) {
-      if (raw.kind === "log") {
-        logs.push(buildLogEntry(raw, serviceContext)); // only if an engine was built without logRing
-        continue;
-      }
-      processCapture(raw, {
-        foldTable,
-        fingerprintCache,
-        seenFingerprints,
-        newFingerprintsThisFlush,
-        serviceContext,
-      });
-    }
+    // Most errors were folded as they arrived; this folds whatever is still waiting.
+    await foldBacklog();
+
+    const logs = strayLogs;
+    strayLogs = [];
     // Logs skip the fold table entirely: a log line is its own record (packages/types/src/log.ts).
     for (const raw of logRing.drain()) {
       logs.push(buildLogEntry(raw, serviceContext));
     }
 
+    // Drained together, synchronously, so a fold pass cannot land between the two.
+    const newFingerprintsThisFlush = newFingerprintsThisWindow;
+    newFingerprintsThisWindow = new Set();
     const { deltas, exemplars } = foldTable.drain();
     if (deltas.length === 0 && logs.length === 0) return;
 
@@ -240,7 +324,7 @@ export function init(rawConfig: unknown): BugBusterClient {
     log: createLogApi(engine.captureLog),
     fingerprintOf(error) {
       try {
-        return fingerprintOfError(error, serviceContext.name, fingerprintCache);
+        return fingerprintOfError(error, serviceContext.name, fingerprintCache, stackCache);
       } catch {
         return undefined;
       }
