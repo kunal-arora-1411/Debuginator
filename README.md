@@ -7,21 +7,19 @@ plus a few full-fidelity exemplars, computed where the storm is happening, not a
 cost you the bandwidth.
 
 **Measured** ([`bench/storm`](bench/storm), 50,000 identical errors at 10,000/s, median of 5 runs,
-same machine and collector for both):
+same machine and collector for both, default settings):
 
-| | Sent | Sent, gzipped | Backend writes | App CPU added | Longest event-loop freeze |
-|---|---:|---:|---:|---:|---:|
-| OpenTelemetry (OTLP/protobuf, one span per failed request) | 38.1 MB | 2.4 MB | 50,000 | 1.3 s | 47 ms |
-| BugBuster, direct (buffer sized for the storm) | **4.9 KB** | **1.5 KB** | **6** | 1.9 s | 978 ms |
-| BugBuster, direct (default 8 MB buffer) | 4.9 KB | 1.6 KB | 6 | 0.8 s | 137 ms — but **45,888 of 50,000 dropped** (counted) |
+| | Sent | Sent, gzipped | Backend writes | Errors counted | App CPU added | Longest event-loop freeze |
+|---|---:|---:|---:|---:|---:|---:|
+| OpenTelemetry (OTLP/protobuf, one span per failed request) | 38.4 MB | 2.4 MB | 50,000 | 50,000 | 1.75 s | 54 ms |
+| BugBuster, direct | **4.9 KB** | **1.5 KB** | **6** | 50,000 | 1.41 s | 37 ms |
+| BugBuster, via the Agent | **985 B** | **981 B** | **5** | 50,000 | 1.38 s | 13 ms |
 
-The claim holds where it is made: about **8,000× fewer bytes and writes**. What
-the benchmark also found, and what is not fixed yet: at its default buffer size the SDK drops
-most of a storm this fast (every drop is counted, but the issue's count is then too low); keeping
-everything costs more app CPU than OpenTelemetry; and folding a whole window at once freezes the
-event loop for up to a second. With 5,000 kinds of error in the storm, there is little to group
-and BugBuster sends about as much as OpenTelemetry does. All scenarios and columns:
-[`bench/storm/results.md`](bench/storm/results.md).
+About **8,000× fewer bytes and writes**, nothing dropped, and less CPU and memory than
+OpenTelemetry. Where it does not hold: with 5,000 different kinds of error in the storm there is
+little to group, so BugBuster still sends a third of OpenTelemetry's bytes (gzipped) but uses more
+CPU and memory, and its flush pauses the event loop for about 250 ms. All scenarios, columns and
+the before/after of the fixes the benchmark led to: [`bench/storm`](bench/storm).
 
 BugBuster is **self-hosted**: you run the backend (a Node service plus MongoDB) yourself, and your
 applications report to it through the npm SDK.

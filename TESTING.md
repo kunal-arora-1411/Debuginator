@@ -40,16 +40,17 @@ pnpm test:unit
 pnpm test:integration
 ```
 
-Expected: every test passes (on this branch: 221 unit, 150 integration).
+Expected: every test passes (on this branch: 233 unit, 150 integration).
 
-**The SDK fix specifically** — its regression test:
+**The SDK fixes specifically** — their regression tests:
 
 ```bash
-pnpm --filter @bugbusterhq/sdk-node exec vitest run test/unit/index.test.ts
+pnpm --filter @bugbusterhq/sdk-node exec vitest run test/unit/index.test.ts test/unit/storm.test.ts
 ```
 
 Look for *"shutdown() waits for a periodic flush that is still sending, so its batch is not
-lost"* — passing.
+lost"*, *"counts a storm many times larger than the buffer, dropping nothing"* and *"folds a large
+backlog a slice at a time, never freezing the event loop for long"* — all passing.
 
 > If `pnpm test:integration` fails while downloading MongoDB (a firewall or proxy blocking
 > `fastdl.mongodb.org`), point it at any `mongod` binary you have:
@@ -88,31 +89,26 @@ scenario (50,000 identical errors):
 |---|---|
 | OpenTelemetry *Sent (wire)* | about **38 MB**, ~98 requests, 50,000 writes, nothing lost |
 | BugBuster *Sent (wire)* | about **5 KB**, 2 requests, **6** writes |
-| BugBuster, buffer sized to keep all | **50,000** delivered |
-| BugBuster, defaults | about **4,100** delivered, **~45,900 lost, "all counted"** — a known open problem, not a failure of your setup |
-| Any row saying **"lost, silently"** | **should not appear.** It was the `shutdown()` bug this branch fixes |
+| BugBuster *Errors delivered*, every row (defaults too) | **50,000**, nothing lost |
+| BugBuster *max event-loop delay* | tens of milliseconds, **not** hundreds. Around a second means the SDK is holding a whole flush window again |
+| Any row saying **"lost"** | **should not appear** in the `storm` or `incident` scenarios |
 
 Expected to vary with your machine: *App CPU added*, the event-loop delay columns, *Final flush*
-and *Peak RSS added*. The pattern should hold — BugBuster, sized to keep all, uses somewhat more
-CPU than OpenTelemetry, and freezes the event loop for up to about a second during a flush (both
-known open problems, see below).
+and *Peak RSS added*. The pattern should hold: for `storm` and `incident`, BugBuster adds less CPU
+and memory than OpenTelemetry; for `cardinality`, more (see below).
 
 Expected to stay close to the committed numbers: *Sent*, *Sent, gzip*, *Requests*, *Backend
 writes*, *Errors delivered*.
 
-## 6. Known open problems (not caused by your setup)
+## 6. Known open problem (not caused by your setup)
 
-Found by this benchmark, not fixed on this branch:
+**With thousands of distinct errors, BugBuster costs more than OpenTelemetry.** In the
+`cardinality` scenario (5,000 kinds) there is little to group: BugBuster adds more CPU and memory
+than OpenTelemetry, and its final flush pauses the event loop for about 250 ms, because it builds
+every kept example event and encodes one ~11 MB envelope at once.
 
-1. **At default settings, BugBuster drops most of a fast storm.** The 8 MB error buffer holds
-   about 4,100 errors per 5-second flush; the rest are counted as dropped, so the issue's count
-   comes out too low.
-2. **Folding a flush window freezes the event loop** for up to about a second, because it runs all
-   at once on the main thread.
-3. **Keeping every error costs more CPU than OpenTelemetry**: each one is stack-parsed, redacted
-   and hashed, though only a handful become example events.
-
-Details: [`bench/storm/README.md`](bench/storm/README.md#what-it-found-latest-run).
+Details, and the problems the benchmark found and this branch fixed:
+[`bench/storm/README.md`](bench/storm/README.md#what-it-found-latest-run).
 
 ## 7. If something goes wrong
 
@@ -123,6 +119,7 @@ Details: [`bench/storm/README.md`](bench/storm/README.md#what-it-found-latest-ru
 | `app exited 1: …` | One SDK run crashed; the message after it is that process's error output. |
 | Numbers jump around between runs | The machine is busy. Close other programs; use the default `--runs 5`, which reports medians. |
 | A port or socket error | Something else is using it. The collector picks a free port; the Agent socket goes in a fresh temp directory each run. |
+| Hangs at `bugbuster-agent` on Windows | The Agent listens on a Unix socket, which this harness does not set up on Windows. Run under WSL or Linux, or leave that row out: `--sdks bugbuster,bugbuster-noloss,otel,otel-noloss`. |
 
 ## 8. Sending your results back
 

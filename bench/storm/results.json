@@ -15,21 +15,21 @@
       "otel",
       "otel-noloss"
     ],
-    "out": "/home/user/Debuginator/bench/storm/results.md"
+    "out": "results.md"
   },
-  "env": "Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB RAM · linux 6.18.44-fc-v378 · Node 22.23.4 · @bugbusterhq/sdk-node 0.3.0 · @opentelemetry/sdk-trace 3.1.1 + exporter-trace-otlp-proto 0.301.1",
+  "env": "13th Gen Intel(R) Core(TM) i5-13500H, 16 cores, 8 GB RAM · linux 6.6.87.2-microsoft-standard-WSL2 · Node 22.23.4 · @bugbusterhq/sdk-node 0.3.0 · @opentelemetry/sdk-trace 3.1.1 + exporter-trace-otlp-proto 0.301.1",
   "raw": {
     "storm": {
       "none": [
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 537.568,
-            "wallMs": 5001.114793,
-            "flushMs": 0.08450700000048528,
-            "eventLoopDelayP99Ms": 1.824767,
-            "eventLoopDelayMaxMs": 11.395071,
-            "peakRssMb": 56.11328125
+            "cpuMs": 946.392,
+            "wallMs": 5000.833791999999,
+            "flushMs": 0.16656799999964278,
+            "eventLoopDelayP99Ms": 2.224127,
+            "eventLoopDelayMaxMs": 2.988031,
+            "peakRssMb": 55.453125
           },
           "net": {
             "requests": 0,
@@ -48,12 +48,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 526.325,
-            "wallMs": 5001.273141,
-            "flushMs": 0.15333000000009633,
-            "eventLoopDelayP99Ms": 1.700863,
-            "eventLoopDelayMaxMs": 3.731455,
-            "peakRssMb": 54.44140625
+            "cpuMs": 1015.29,
+            "wallMs": 5000.493804999999,
+            "flushMs": 0.07212699999945471,
+            "eventLoopDelayP99Ms": 2.287615,
+            "eventLoopDelayMaxMs": 3.192831,
+            "peakRssMb": 55.07421875
           },
           "net": {
             "requests": 0,
@@ -72,12 +72,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 500.484,
-            "wallMs": 5000.681431,
-            "flushMs": 0.08087199999954464,
-            "eventLoopDelayP99Ms": 1.518591,
-            "eventLoopDelayMaxMs": 3.239935,
-            "peakRssMb": 55.97265625
+            "cpuMs": 1135.344,
+            "wallMs": 5000.721403,
+            "flushMs": 0.1230969999996887,
+            "eventLoopDelayP99Ms": 2.285567,
+            "eventLoopDelayMaxMs": 4.796415,
+            "peakRssMb": 56.12109375
           },
           "net": {
             "requests": 0,
@@ -96,12 +96,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 522.833,
-            "wallMs": 5000.238216999999,
-            "flushMs": 0.07681899999988673,
-            "eventLoopDelayP99Ms": 1.695743,
-            "eventLoopDelayMaxMs": 4.218879,
-            "peakRssMb": 55.25
+            "cpuMs": 749.229,
+            "wallMs": 5001.922615,
+            "flushMs": 0.15540800000053423,
+            "eventLoopDelayP99Ms": 1.985535,
+            "eventLoopDelayMaxMs": 2.504703,
+            "peakRssMb": 55.14453125
           },
           "net": {
             "requests": 0,
@@ -120,12 +120,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 520.834,
-            "wallMs": 5000.933654,
-            "flushMs": 0.08432100000027276,
-            "eventLoopDelayP99Ms": 1.794047,
-            "eventLoopDelayMaxMs": 4.874239,
-            "peakRssMb": 55.33203125
+            "cpuMs": 1103.903,
+            "wallMs": 5001.0290270000005,
+            "flushMs": 0.1918310000000929,
+            "eventLoopDelayP99Ms": 2.185215,
+            "eventLoopDelayMaxMs": 3.074047,
+            "peakRssMb": 54.77734375
           },
           "net": {
             "requests": 0,
@@ -146,23 +146,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1398.708,
-            "wallMs": 5146.628187,
-            "flushMs": 19.279002999999648,
-            "eventLoopDelayP99Ms": 4.020223,
-            "eventLoopDelayMaxMs": 128.974847,
-            "peakRssMb": 89.46484375
+            "cpuMs": 2426.569,
+            "wallMs": 5053.100165,
+            "flushMs": 14.764342999999826,
+            "eventLoopDelayP99Ms": 3.713023,
+            "eventLoopDelayMaxMs": 39.256063,
+            "peakRssMb": 73.84765625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4990,
-            "rawBytes": 4990,
-            "gzipBytes": 1588,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1582,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4112,
-            "bugbusterDropped": 45888,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -170,23 +170,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1322.765,
-            "wallMs": 5149.03964,
-            "flushMs": 13.001575999999659,
-            "eventLoopDelayP99Ms": 3.160063,
-            "eventLoopDelayMaxMs": 137.625599,
-            "peakRssMb": 88.89453125
+            "cpuMs": 2431.633,
+            "wallMs": 5058.334375,
+            "flushMs": 22.482261000000108,
+            "eventLoopDelayP99Ms": 3.930111,
+            "eventLoopDelayMaxMs": 36.503551,
+            "peakRssMb": 75.03125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4990,
-            "rawBytes": 4990,
-            "gzipBytes": 1589,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1577,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4111,
-            "bugbusterDropped": 45889,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -194,23 +194,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1336.023,
-            "wallMs": 5148.243849,
-            "flushMs": 15.464415000000372,
-            "eventLoopDelayP99Ms": 3.106815,
-            "eventLoopDelayMaxMs": 134.086655,
-            "peakRssMb": 89.45703125
+            "cpuMs": 2299.805,
+            "wallMs": 5049.569828,
+            "flushMs": 13.650036999999429,
+            "eventLoopDelayP99Ms": 3.698687,
+            "eventLoopDelayMaxMs": 36.995071,
+            "peakRssMb": 74.45703125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4990,
-            "rawBytes": 4990,
-            "gzipBytes": 1589,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1583,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4109,
-            "bugbusterDropped": 45891,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -218,23 +218,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1324.926,
-            "wallMs": 5148.977671000001,
-            "flushMs": 14.229151999999885,
-            "eventLoopDelayP99Ms": 2.342911,
-            "eventLoopDelayMaxMs": 136.970239,
-            "peakRssMb": 89.6328125
+            "cpuMs": 2384.491,
+            "wallMs": 5056.473634,
+            "flushMs": 26.08255199999985,
+            "eventLoopDelayP99Ms": 3.766271,
+            "eventLoopDelayMaxMs": 31.866879,
+            "peakRssMb": 75.3046875
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4990,
-            "rawBytes": 4990,
-            "gzipBytes": 1581,
+            "wireBytes": 5021,
+            "rawBytes": 5021,
+            "gzipBytes": 1579,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4117,
-            "bugbusterDropped": 45883,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -242,23 +242,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1316.479,
-            "wallMs": 5154.371042000001,
-            "flushMs": 13.700701000000663,
-            "eventLoopDelayP99Ms": 2.449407,
-            "eventLoopDelayMaxMs": 142.213119,
-            "peakRssMb": 89.125
+            "cpuMs": 2446.839,
+            "wallMs": 5075.164517,
+            "flushMs": 35.976142999999865,
+            "eventLoopDelayP99Ms": 3.782655,
+            "eventLoopDelayMaxMs": 39.321599,
+            "peakRssMb": 75.56640625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4990,
-            "rawBytes": 4990,
-            "gzipBytes": 1588,
+            "wireBytes": 5021,
+            "rawBytes": 5021,
+            "gzipBytes": 1582,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4112,
-            "bugbusterDropped": 45888,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -268,18 +268,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2416.326,
-            "wallMs": 6024.046321,
-            "flushMs": 20.44035299999996,
-            "eventLoopDelayP99Ms": 3.756031,
-            "eventLoopDelayMaxMs": 1005.060095,
-            "peakRssMb": 162.1484375
+            "cpuMs": 2477.028,
+            "wallMs": 5059.183723,
+            "flushMs": 26.070549000000028,
+            "eventLoopDelayP99Ms": 3.989503,
+            "eventLoopDelayMaxMs": 35.258367,
+            "peakRssMb": 74.16015625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4989,
-            "rawBytes": 4989,
-            "gzipBytes": 1591,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1582,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
@@ -292,18 +292,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2389.978,
-            "wallMs": 5989.642519,
-            "flushMs": 14.279951999999867,
-            "eventLoopDelayP99Ms": 2.697215,
-            "eventLoopDelayMaxMs": 977.272831,
-            "peakRssMb": 162.3828125
+            "cpuMs": 2437.964,
+            "wallMs": 5046.900963,
+            "flushMs": 14.880705999999918,
+            "eventLoopDelayP99Ms": 3.944447,
+            "eventLoopDelayMaxMs": 33.226751,
+            "peakRssMb": 74.2890625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4989,
-            "rawBytes": 4989,
-            "gzipBytes": 1584,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1582,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
@@ -316,18 +316,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2386.334,
-            "wallMs": 6015.392272,
-            "flushMs": 13.675575999999637,
-            "eventLoopDelayP99Ms": 2.541567,
-            "eventLoopDelayMaxMs": 1004.535807,
-            "peakRssMb": 160.6328125
+            "cpuMs": 2482.759,
+            "wallMs": 5048.214067000001,
+            "flushMs": 17.3436640000009,
+            "eventLoopDelayP99Ms": 3.778559,
+            "eventLoopDelayMaxMs": 32.309247,
+            "peakRssMb": 75.05078125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4989,
-            "rawBytes": 4989,
-            "gzipBytes": 1587,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1581,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
@@ -340,18 +340,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2331.359,
-            "wallMs": 5957.742273,
-            "flushMs": 12.58035899999959,
-            "eventLoopDelayP99Ms": 2.578431,
-            "eventLoopDelayMaxMs": 946.339839,
-            "peakRssMb": 163.0625
+            "cpuMs": 2490.633,
+            "wallMs": 5051.182166,
+            "flushMs": 23.057354999999916,
+            "eventLoopDelayP99Ms": 3.637247,
+            "eventLoopDelayMaxMs": 30.507007,
+            "peakRssMb": 73.92578125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4989,
-            "rawBytes": 4989,
-            "gzipBytes": 1586,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1582,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
@@ -364,18 +364,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2429.854,
-            "wallMs": 5989.4243910000005,
-            "flushMs": 13.608868000000257,
-            "eventLoopDelayP99Ms": 3.186687,
-            "eventLoopDelayMaxMs": 977.797119,
-            "peakRssMb": 163.3203125
+            "cpuMs": 2304.853,
+            "wallMs": 5053.579301,
+            "flushMs": 20.360563000000184,
+            "eventLoopDelayP99Ms": 3.569663,
+            "eventLoopDelayMaxMs": 34.340863,
+            "peakRssMb": 74.7578125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 4989,
-            "rawBytes": 4989,
-            "gzipBytes": 1591,
+            "wireBytes": 5022,
+            "rawBytes": 5022,
+            "gzipBytes": 1583,
             "folds": 2,
             "exemplars": 4,
             "exemplarsStored": 4,
@@ -390,23 +390,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1298.167,
-            "wallMs": 5120.1348100000005,
-            "flushMs": 3.8423460000003615,
-            "eventLoopDelayP99Ms": 2.934783,
-            "eventLoopDelayMaxMs": 118.030335,
-            "peakRssMb": 83.9140625
+            "cpuMs": 2430.976,
+            "wallMs": 5024.288389,
+            "flushMs": 9.97585700000036,
+            "eventLoopDelayP99Ms": 3.452927,
+            "eventLoopDelayMaxMs": 12.681215,
+            "peakRssMb": 67.33203125
           },
           "net": {
             "requests": 1,
-            "wireBytes": 1000,
-            "rawBytes": 4577,
-            "gzipBytes": 992,
+            "wireBytes": 989,
+            "rawBytes": 4609,
+            "gzipBytes": 981,
             "folds": 1,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4114,
-            "bugbusterDropped": 45886,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -414,23 +414,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1259.103,
-            "wallMs": 5116.520178,
-            "flushMs": 4.787336000000323,
-            "eventLoopDelayP99Ms": 2.836479,
-            "eventLoopDelayMaxMs": 112.721919,
-            "peakRssMb": 83.56640625
+            "cpuMs": 2397.104,
+            "wallMs": 5015.755964,
+            "flushMs": 3.3058129999999437,
+            "eventLoopDelayP99Ms": 3.649535,
+            "eventLoopDelayMaxMs": 8.318975,
+            "peakRssMb": 68.87890625
           },
           "net": {
             "requests": 1,
-            "wireBytes": 995,
-            "rawBytes": 4577,
-            "gzipBytes": 995,
+            "wireBytes": 985,
+            "rawBytes": 4609,
+            "gzipBytes": 982,
             "folds": 1,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4105,
-            "bugbusterDropped": 45895,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -438,23 +438,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1316.402,
-            "wallMs": 5117.918735,
-            "flushMs": 3.8744110000006913,
-            "eventLoopDelayP99Ms": 2.928639,
-            "eventLoopDelayMaxMs": 115.605503,
-            "peakRssMb": 85.87890625
+            "cpuMs": 2332.356,
+            "wallMs": 5009.757721,
+            "flushMs": 3.665813000000526,
+            "eventLoopDelayP99Ms": 3.518463,
+            "eventLoopDelayMaxMs": 14.467071,
+            "peakRssMb": 67.71875
           },
           "net": {
             "requests": 1,
-            "wireBytes": 995,
-            "rawBytes": 4577,
-            "gzipBytes": 993,
+            "wireBytes": 991,
+            "rawBytes": 4609,
+            "gzipBytes": 980,
             "folds": 1,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4110,
-            "bugbusterDropped": 45890,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -462,23 +462,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1313.624,
-            "wallMs": 5117.0506430000005,
-            "flushMs": 3.7296430000005785,
-            "eventLoopDelayP99Ms": 2.379775,
-            "eventLoopDelayMaxMs": 115.736575,
-            "peakRssMb": 84.48046875
+            "cpuMs": 2332.786,
+            "wallMs": 5011.64411,
+            "flushMs": 2.8590839999997115,
+            "eventLoopDelayP99Ms": 3.543039,
+            "eventLoopDelayMaxMs": 20.463615,
+            "peakRssMb": 67.73828125
           },
           "net": {
             "requests": 1,
-            "wireBytes": 995,
-            "rawBytes": 4577,
-            "gzipBytes": 992,
+            "wireBytes": 984,
+            "rawBytes": 4609,
+            "gzipBytes": 982,
             "folds": 1,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4118,
-            "bugbusterDropped": 45882,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -486,23 +486,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1307.69,
-            "wallMs": 5118.078807,
-            "flushMs": 3.923855000000003,
-            "eventLoopDelayP99Ms": 3.395583,
-            "eventLoopDelayMaxMs": 114.491391,
-            "peakRssMb": 84.578125
+            "cpuMs": 2409.959,
+            "wallMs": 5010.713930000001,
+            "flushMs": 5.4234260000002905,
+            "eventLoopDelayP99Ms": 3.586047,
+            "eventLoopDelayMaxMs": 12.943359,
+            "peakRssMb": 67.64453125
           },
           "net": {
             "requests": 1,
-            "wireBytes": 992,
-            "rawBytes": 4577,
-            "gzipBytes": 991,
+            "wireBytes": 984,
+            "rawBytes": 4609,
+            "gzipBytes": 981,
             "folds": 1,
             "exemplars": 4,
             "exemplarsStored": 4,
-            "eventsAccounted": 4126,
-            "bugbusterDropped": 45874,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 1,
             "spans": 0
           }
@@ -512,20 +512,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1857.707,
-            "wallMs": 5007.0592019999995,
-            "flushMs": 6.602716999999757,
-            "eventLoopDelayP99Ms": 8.265727,
-            "eventLoopDelayMaxMs": 48.005119,
-            "peakRssMb": 97.94140625,
+            "cpuMs": 2886.235,
+            "wallMs": 5010.222816,
+            "flushMs": 9.134987999999794,
+            "eventLoopDelayP99Ms": 12.845055,
+            "eventLoopDelayMaxMs": 44.204031,
+            "peakRssMb": 99.2421875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2558316,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2546934,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -538,20 +538,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1841.574,
-            "wallMs": 5007.058198000001,
-            "flushMs": 6.072273000000678,
-            "eventLoopDelayP99Ms": 7.446527,
-            "eventLoopDelayMaxMs": 41.746431,
-            "peakRssMb": 97.6015625,
+            "cpuMs": 2765.531,
+            "wallMs": 5011.1976620000005,
+            "flushMs": 9.58736300000055,
+            "eventLoopDelayP99Ms": 12.640255,
+            "eventLoopDelayMaxMs": 51.806207,
+            "peakRssMb": 98.578125,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2559222,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2549001,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -564,20 +564,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1924.169,
-            "wallMs": 5006.997818,
-            "flushMs": 6.193871999999828,
-            "eventLoopDelayP99Ms": 8.568831,
-            "eventLoopDelayMaxMs": 45.383679,
-            "peakRssMb": 97.171875,
+            "cpuMs": 2762.632,
+            "wallMs": 5012.190944,
+            "flushMs": 11.0353640000003,
+            "eventLoopDelayP99Ms": 12.836863,
+            "eventLoopDelayMaxMs": 81.526783,
+            "peakRssMb": 99.8046875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2556533,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2548389,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -590,20 +590,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1843.358,
-            "wallMs": 5008.180297,
-            "flushMs": 7.62005500000032,
-            "eventLoopDelayP99Ms": 7.528447,
-            "eventLoopDelayMaxMs": 49.709055,
-            "peakRssMb": 97.13671875,
+            "cpuMs": 2825.546,
+            "wallMs": 5011.432088,
+            "flushMs": 10.772240000000238,
+            "eventLoopDelayP99Ms": 12.992511,
+            "eventLoopDelayMaxMs": 56.983551,
+            "peakRssMb": 99.91015625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2557131,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2547327,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -616,20 +616,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1852.581,
-            "wallMs": 5007.375061000001,
-            "flushMs": 7.096677000000454,
-            "eventLoopDelayP99Ms": 7.696383,
-            "eventLoopDelayMaxMs": 46.530559,
-            "peakRssMb": 100.06640625,
+            "cpuMs": 2611.838,
+            "wallMs": 5013.238332999999,
+            "flushMs": 11.406513999999333,
+            "eventLoopDelayP99Ms": 12.435455,
+            "eventLoopDelayMaxMs": 53.968895,
+            "peakRssMb": 99.08203125,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2559395,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2547790,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -644,20 +644,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1858.337,
-            "wallMs": 5006.874735,
-            "flushMs": 6.39905699999963,
-            "eventLoopDelayP99Ms": 7.921663,
-            "eventLoopDelayMaxMs": 73.269247,
-            "peakRssMb": 99.8671875,
+            "cpuMs": 2755.006,
+            "wallMs": 5012.097511,
+            "flushMs": 10.807861999999659,
+            "eventLoopDelayP99Ms": 12.566527,
+            "eventLoopDelayMaxMs": 55.640063,
+            "peakRssMb": 98.609375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2556927,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2547297,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -670,20 +670,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1873.042,
-            "wallMs": 5008.1213849999995,
-            "flushMs": 7.071544999999787,
-            "eventLoopDelayP99Ms": 8.261631,
-            "eventLoopDelayMaxMs": 51.871743,
-            "peakRssMb": 99.25,
+            "cpuMs": 2766.168,
+            "wallMs": 5010.287326,
+            "flushMs": 9.15627399999994,
+            "eventLoopDelayP99Ms": 12.550143,
+            "eventLoopDelayMaxMs": 54.394879,
+            "peakRssMb": 101.12109375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2557085,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2547549,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -696,20 +696,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1871.162,
-            "wallMs": 5006.677229,
-            "flushMs": 6.1655940000000555,
-            "eventLoopDelayP99Ms": 7.774207,
-            "eventLoopDelayMaxMs": 41.877503,
-            "peakRssMb": 97.046875,
+            "cpuMs": 2777.143,
+            "wallMs": 5007.784501,
+            "flushMs": 6.343746000000465,
+            "eventLoopDelayP99Ms": 12.599295,
+            "eventLoopDelayMaxMs": 47.415295,
+            "peakRssMb": 100.4296875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2557396,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2546914,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -722,20 +722,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1830.001,
-            "wallMs": 5007.022454999999,
-            "flushMs": 6.590621999999712,
-            "eventLoopDelayP99Ms": 7.610367,
-            "eventLoopDelayMaxMs": 42.663935,
-            "peakRssMb": 98.62109375,
+            "cpuMs": 2837.547,
+            "wallMs": 5010.481814000001,
+            "flushMs": 9.805468999999903,
+            "eventLoopDelayP99Ms": 13.860863,
+            "eventLoopDelayMaxMs": 73.662463,
+            "peakRssMb": 101.66796875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2557986,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2545810,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -748,20 +748,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1867.96,
-            "wallMs": 5007.616384999999,
-            "flushMs": 6.7737209999995684,
-            "eventLoopDelayP99Ms": 7.970815,
-            "eventLoopDelayMaxMs": 56.229887,
-            "peakRssMb": 97.671875,
+            "cpuMs": 2783.303,
+            "wallMs": 5009.372364000001,
+            "flushMs": 8.34574100000009,
+            "eventLoopDelayP99Ms": 12.517375,
+            "eventLoopDelayMaxMs": 52.789247,
+            "peakRssMb": 101.09375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 39994404,
-            "rawBytes": 39994404,
-            "gzipBytes": 2557463,
+            "wireBytes": 40295776,
+            "rawBytes": 40295776,
+            "gzipBytes": 2546868,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -778,12 +778,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 533.826,
-            "wallMs": 5001.247393,
-            "flushMs": 0.07991500000025553,
-            "eventLoopDelayP99Ms": 1.630207,
-            "eventLoopDelayMaxMs": 5.378047,
-            "peakRssMb": 55.609375
+            "cpuMs": 1144.545,
+            "wallMs": 5001.52556,
+            "flushMs": 0.17077299999982642,
+            "eventLoopDelayP99Ms": 2.197503,
+            "eventLoopDelayMaxMs": 4.833279,
+            "peakRssMb": 55.34765625
           },
           "net": {
             "requests": 0,
@@ -802,12 +802,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 533.146,
-            "wallMs": 5000.206671,
-            "flushMs": 0.07647499999984575,
-            "eventLoopDelayP99Ms": 1.672191,
-            "eventLoopDelayMaxMs": 3.690495,
-            "peakRssMb": 55.3046875
+            "cpuMs": 1077.657,
+            "wallMs": 5000.530935,
+            "flushMs": 0.11017099999935454,
+            "eventLoopDelayP99Ms": 2.248703,
+            "eventLoopDelayMaxMs": 5.476351,
+            "peakRssMb": 55.45703125
           },
           "net": {
             "requests": 0,
@@ -826,12 +826,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 499.464,
-            "wallMs": 5001.075605,
-            "flushMs": 0.07928100000026461,
-            "eventLoopDelayP99Ms": 1.534975,
-            "eventLoopDelayMaxMs": 3.309567,
-            "peakRssMb": 56.15234375
+            "cpuMs": 914.897,
+            "wallMs": 5001.806881,
+            "flushMs": 0.11793800000032206,
+            "eventLoopDelayP99Ms": 2.089983,
+            "eventLoopDelayMaxMs": 5.009407,
+            "peakRssMb": 56.015625
           },
           "net": {
             "requests": 0,
@@ -850,12 +850,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 510.462,
-            "wallMs": 5001.017519,
-            "flushMs": 0.07540100000005623,
-            "eventLoopDelayP99Ms": 1.555455,
-            "eventLoopDelayMaxMs": 3.700735,
-            "peakRssMb": 55.4921875
+            "cpuMs": 971.228,
+            "wallMs": 5000.255773,
+            "flushMs": 0.05921200000011595,
+            "eventLoopDelayP99Ms": 2.148351,
+            "eventLoopDelayMaxMs": 4.489215,
+            "peakRssMb": 55.87890625
           },
           "net": {
             "requests": 0,
@@ -874,12 +874,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 519.969,
-            "wallMs": 5001.081115,
-            "flushMs": 0.2206900000001042,
-            "eventLoopDelayP99Ms": 1.531903,
-            "eventLoopDelayMaxMs": 5.754879,
-            "peakRssMb": 55.3671875
+            "cpuMs": 1124.393,
+            "wallMs": 5000.304265999999,
+            "flushMs": 0.05494399999952293,
+            "eventLoopDelayP99Ms": 2.185215,
+            "eventLoopDelayMaxMs": 4.591615,
+            "peakRssMb": 56.14453125
           },
           "net": {
             "requests": 0,
@@ -900,23 +900,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1342.097,
-            "wallMs": 5129.439794999999,
-            "flushMs": 12.55447599999934,
-            "eventLoopDelayP99Ms": 2.553855,
-            "eventLoopDelayMaxMs": 118.358015,
-            "peakRssMb": 89.56640625
+            "cpuMs": 2457.293,
+            "wallMs": 5040.968637,
+            "flushMs": 12.946726999999555,
+            "eventLoopDelayP99Ms": 4.018175,
+            "eventLoopDelayMaxMs": 29.425663,
+            "peakRssMb": 80.91796875
           },
           "net": {
             "requests": 2,
-            "wireBytes": 32097,
-            "rawBytes": 32097,
-            "gzipBytes": 3960,
+            "wireBytes": 32354,
+            "rawBytes": 32354,
+            "gzipBytes": 3955,
             "folds": 14,
             "exemplars": 28,
             "exemplarsStored": 28,
-            "eventsAccounted": 4111,
-            "bugbusterDropped": 45889,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -924,23 +924,71 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1315.817,
-            "wallMs": 5154.506445,
-            "flushMs": 14.526867999999922,
-            "eventLoopDelayP99Ms": 2.400255,
-            "eventLoopDelayMaxMs": 141.295615,
-            "peakRssMb": 89.30859375
+            "cpuMs": 2451.902,
+            "wallMs": 5054.0394830000005,
+            "flushMs": 13.315535000000637,
+            "eventLoopDelayP99Ms": 4.415487,
+            "eventLoopDelayMaxMs": 41.222143,
+            "peakRssMb": 79.328125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 32097,
-            "rawBytes": 32097,
-            "gzipBytes": 3967,
+            "wireBytes": 31350,
+            "rawBytes": 31350,
+            "gzipBytes": 3892,
+            "folds": 14,
+            "exemplars": 27,
+            "exemplarsStored": 27,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 10,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster",
+            "cpuMs": 2393.075,
+            "wallMs": 5048.624968,
+            "flushMs": 16.415617999999995,
+            "eventLoopDelayP99Ms": 3.866623,
+            "eventLoopDelayMaxMs": 34.701311,
+            "peakRssMb": 79.4140625
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 34883,
+            "rawBytes": 34883,
+            "gzipBytes": 4181,
+            "folds": 16,
+            "exemplars": 30,
+            "exemplarsStored": 30,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 10,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster",
+            "cpuMs": 2072.992,
+            "wallMs": 5044.543893,
+            "flushMs": 15.586229999999887,
+            "eventLoopDelayP99Ms": 3.508223,
+            "eventLoopDelayMaxMs": 30.638079,
+            "peakRssMb": 74.69921875
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 32354,
+            "rawBytes": 32354,
+            "gzipBytes": 3971,
             "folds": 14,
             "exemplars": 28,
             "exemplarsStored": 28,
-            "eventsAccounted": 4109,
-            "bugbusterDropped": 45891,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -948,71 +996,23 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1314.488,
-            "wallMs": 5137.927928,
-            "flushMs": 13.296830000000227,
-            "eventLoopDelayP99Ms": 2.410495,
-            "eventLoopDelayMaxMs": 125.566975,
-            "peakRssMb": 90.0625
+            "cpuMs": 2390.338,
+            "wallMs": 5046.913191,
+            "flushMs": 13.261983999999757,
+            "eventLoopDelayP99Ms": 3.616767,
+            "eventLoopDelayMaxMs": 35.127295,
+            "peakRssMb": 79.5546875
           },
           "net": {
             "requests": 2,
-            "wireBytes": 31102,
-            "rawBytes": 31102,
-            "gzipBytes": 3885,
-            "folds": 14,
-            "exemplars": 27,
-            "exemplarsStored": 27,
-            "eventsAccounted": 4105,
-            "bugbusterDropped": 45895,
-            "fingerprints": 10,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1366.384,
-            "wallMs": 5163.268335,
-            "flushMs": 13.030174999999872,
-            "eventLoopDelayP99Ms": 3.094527,
-            "eventLoopDelayMaxMs": 151.388159,
-            "peakRssMb": 89.734375
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 31102,
-            "rawBytes": 31102,
-            "gzipBytes": 3876,
-            "folds": 14,
-            "exemplars": 27,
-            "exemplarsStored": 27,
-            "eventsAccounted": 4107,
-            "bugbusterDropped": 45893,
-            "fingerprints": 10,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1329.482,
-            "wallMs": 5130.749188,
-            "flushMs": 13.015639999999621,
-            "eventLoopDelayP99Ms": 2.918399,
-            "eventLoopDelayMaxMs": 118.095871,
-            "peakRssMb": 89.59765625
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 27857,
-            "rawBytes": 27857,
-            "gzipBytes": 3594,
-            "folds": 13,
-            "exemplars": 24,
-            "exemplarsStored": 24,
-            "eventsAccounted": 4100,
-            "bugbusterDropped": 45900,
+            "wireBytes": 33619,
+            "rawBytes": 33619,
+            "gzipBytes": 4075,
+            "folds": 15,
+            "exemplars": 29,
+            "exemplarsStored": 29,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1022,42 +1022,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2455.52,
-            "wallMs": 6042.134409,
-            "flushMs": 13.003431000000091,
-            "eventLoopDelayP99Ms": 3.391487,
-            "eventLoopDelayMaxMs": 1029.701631,
-            "peakRssMb": 165.89453125
+            "cpuMs": 2157.639,
+            "wallMs": 5044.866978,
+            "flushMs": 13.390145999999731,
+            "eventLoopDelayP99Ms": 3.340287,
+            "eventLoopDelayMaxMs": 32.423935,
+            "peakRssMb": 77.58984375
           },
           "net": {
             "requests": 2,
-            "wireBytes": 29855,
-            "rawBytes": 29855,
-            "gzipBytes": 3787,
-            "folds": 13,
-            "exemplars": 26,
-            "exemplarsStored": 26,
-            "eventsAccounted": 50000,
-            "bugbusterDropped": 0,
-            "fingerprints": 10,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2458.035,
-            "wallMs": 5967.868662,
-            "flushMs": 13.121062000000165,
-            "eventLoopDelayP99Ms": 3.393535,
-            "eventLoopDelayMaxMs": 955.777023,
-            "peakRssMb": 167.2734375
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 31110,
-            "rawBytes": 31110,
-            "gzipBytes": 3891,
+            "wireBytes": 31350,
+            "rawBytes": 31350,
+            "gzipBytes": 3885,
             "folds": 14,
             "exemplars": 27,
             "exemplarsStored": 27,
@@ -1070,18 +1046,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2371.482,
-            "wallMs": 5963.872853,
-            "flushMs": 12.930469999999332,
-            "eventLoopDelayP99Ms": 2.938879,
-            "eventLoopDelayMaxMs": 952.631295,
-            "peakRssMb": 165.94140625
+            "cpuMs": 2143.528,
+            "wallMs": 5041.767267,
+            "flushMs": 13.195874000000003,
+            "eventLoopDelayP99Ms": 3.336191,
+            "eventLoopDelayMaxMs": 29.655039,
+            "peakRssMb": 76.81640625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 32105,
-            "rawBytes": 32105,
-            "gzipBytes": 3978,
+            "wireBytes": 32354,
+            "rawBytes": 32354,
+            "gzipBytes": 3959,
             "folds": 14,
             "exemplars": 28,
             "exemplarsStored": 28,
@@ -1094,18 +1070,18 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2443.154,
-            "wallMs": 6004.842799999999,
-            "flushMs": 13.247475999999551,
-            "eventLoopDelayP99Ms": 3.278847,
-            "eventLoopDelayMaxMs": 993.525759,
-            "peakRssMb": 165.67578125
+            "cpuMs": 2358.772,
+            "wallMs": 5056.051339000001,
+            "flushMs": 19.075184000000263,
+            "eventLoopDelayP99Ms": 3.504127,
+            "eventLoopDelayMaxMs": 38.535167,
+            "peakRssMb": 78.734375
           },
           "net": {
             "requests": 2,
-            "wireBytes": 32105,
-            "rawBytes": 32105,
-            "gzipBytes": 3988,
+            "wireBytes": 32355,
+            "rawBytes": 32355,
+            "gzipBytes": 3966,
             "folds": 14,
             "exemplars": 28,
             "exemplarsStored": 28,
@@ -1118,18 +1094,42 @@
         {
           "app": {
             "sdk": "bugbuster-noloss",
-            "cpuMs": 2475.556,
-            "wallMs": 6006.677286,
-            "flushMs": 12.826453000000583,
-            "eventLoopDelayP99Ms": 2.781183,
-            "eventLoopDelayMaxMs": 995.622911,
-            "peakRssMb": 165.7890625
+            "cpuMs": 2094.926,
+            "wallMs": 5047.325044,
+            "flushMs": 12.806522000000768,
+            "eventLoopDelayP99Ms": 3.350527,
+            "eventLoopDelayMaxMs": 35.684351,
+            "peakRssMb": 77.80078125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 32105,
-            "rawBytes": 32105,
-            "gzipBytes": 3987,
+            "wireBytes": 32354,
+            "rawBytes": 32354,
+            "gzipBytes": 3954,
+            "folds": 14,
+            "exemplars": 28,
+            "exemplarsStored": 28,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 10,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 2340.433,
+            "wallMs": 5049.787276,
+            "flushMs": 15.809919999999693,
+            "eventLoopDelayP99Ms": 3.983359,
+            "eventLoopDelayMaxMs": 35.684351,
+            "peakRssMb": 81.8359375
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 32355,
+            "rawBytes": 32355,
+            "gzipBytes": 3953,
             "folds": 14,
             "exemplars": 28,
             "exemplarsStored": 28,
@@ -1144,23 +1144,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1323.152,
-            "wallMs": 5119.14014,
-            "flushMs": 4.572036999999909,
-            "eventLoopDelayP99Ms": 2.766847,
-            "eventLoopDelayMaxMs": 116.064255,
-            "peakRssMb": 85.57421875
+            "cpuMs": 2451.725,
+            "wallMs": 5012.644201,
+            "flushMs": 5.9259430000001885,
+            "eventLoopDelayP99Ms": 3.887103,
+            "eventLoopDelayMaxMs": 11.206655,
+            "peakRssMb": 72.7265625
           },
           "net": {
             "requests": 1,
-            "wireBytes": 3075,
-            "rawBytes": 30908,
-            "gzipBytes": 3242,
+            "wireBytes": 3054,
+            "rawBytes": 31165,
+            "gzipBytes": 3246,
             "folds": 10,
             "exemplars": 28,
             "exemplarsStored": 28,
-            "eventsAccounted": 4110,
-            "bugbusterDropped": 45890,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1168,23 +1168,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1308.403,
-            "wallMs": 5106.695194,
-            "flushMs": 4.302107999999862,
-            "eventLoopDelayP99Ms": 2.981887,
-            "eventLoopDelayMaxMs": 103.677951,
-            "peakRssMb": 84.13671875
+            "cpuMs": 1900.582,
+            "wallMs": 5013.9529299999995,
+            "flushMs": 9.832357999999658,
+            "eventLoopDelayP99Ms": 2.967551,
+            "eventLoopDelayMaxMs": 10.485759,
+            "peakRssMb": 68.4375
           },
           "net": {
             "requests": 1,
-            "wireBytes": 3088,
-            "rawBytes": 30908,
-            "gzipBytes": 3265,
+            "wireBytes": 3149,
+            "rawBytes": 32170,
+            "gzipBytes": 3325,
             "folds": 10,
-            "exemplars": 28,
-            "exemplarsStored": 28,
-            "eventsAccounted": 4110,
-            "bugbusterDropped": 45890,
+            "exemplars": 29,
+            "exemplarsStored": 29,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1192,23 +1192,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1311.388,
-            "wallMs": 5105.102171,
-            "flushMs": 2.9106689999998707,
-            "eventLoopDelayP99Ms": 2.564095,
-            "eventLoopDelayMaxMs": 102.498303,
-            "peakRssMb": 84.3828125
+            "cpuMs": 2282.461,
+            "wallMs": 5014.374218,
+            "flushMs": 5.988830999999664,
+            "eventLoopDelayP99Ms": 3.565567,
+            "eventLoopDelayMaxMs": 11.788287,
+            "peakRssMb": 72.640625
           },
           "net": {
             "requests": 1,
-            "wireBytes": 2706,
-            "rawBytes": 25892,
-            "gzipBytes": 2844,
+            "wireBytes": 2896,
+            "rawBytes": 29156,
+            "gzipBytes": 3073,
             "folds": 10,
-            "exemplars": 23,
-            "exemplarsStored": 23,
-            "eventsAccounted": 4099,
-            "bugbusterDropped": 45901,
+            "exemplars": 26,
+            "exemplarsStored": 26,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1216,23 +1216,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1274.566,
-            "wallMs": 5096.073018,
-            "flushMs": 2.1468210000002728,
-            "eventLoopDelayP99Ms": 2.254847,
-            "eventLoopDelayMaxMs": 94.699519,
-            "peakRssMb": 84.578125
+            "cpuMs": 2247.802,
+            "wallMs": 5012.896438,
+            "flushMs": 6.116261000000122,
+            "eventLoopDelayP99Ms": 3.573759,
+            "eventLoopDelayMaxMs": 14.335999,
+            "peakRssMb": 71.5078125
           },
           "net": {
             "requests": 1,
             "wireBytes": 2995,
-            "rawBytes": 29913,
-            "gzipBytes": 3156,
+            "rawBytes": 30161,
+            "gzipBytes": 3146,
             "folds": 10,
             "exemplars": 27,
             "exemplarsStored": 27,
-            "eventsAccounted": 4105,
-            "bugbusterDropped": 45895,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1240,23 +1240,23 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1314.507,
-            "wallMs": 5121.517157,
-            "flushMs": 6.496991999999409,
-            "eventLoopDelayP99Ms": 2.336767,
-            "eventLoopDelayMaxMs": 116.457471,
-            "peakRssMb": 84.17578125
+            "cpuMs": 2295.489,
+            "wallMs": 5013.098926000001,
+            "flushMs": 6.491095000000314,
+            "eventLoopDelayP99Ms": 3.614719,
+            "eventLoopDelayMaxMs": 12.574719,
+            "peakRssMb": 71.85546875
           },
           "net": {
             "requests": 1,
-            "wireBytes": 3097,
-            "rawBytes": 30908,
-            "gzipBytes": 3252,
+            "wireBytes": 3141,
+            "rawBytes": 32170,
+            "gzipBytes": 3329,
             "folds": 10,
-            "exemplars": 28,
-            "exemplarsStored": 28,
-            "eventsAccounted": 4110,
-            "bugbusterDropped": 45890,
+            "exemplars": 29,
+            "exemplarsStored": 29,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
             "fingerprints": 10,
             "spans": 0
           }
@@ -1266,20 +1266,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1902.21,
-            "wallMs": 5007.5017100000005,
-            "flushMs": 6.404474000000846,
-            "eventLoopDelayP99Ms": 8.261631,
-            "eventLoopDelayMaxMs": 43.220991,
-            "peakRssMb": 98.54296875,
+            "cpuMs": 2729.902,
+            "wallMs": 5012.89613,
+            "flushMs": 11.830713000000287,
+            "eventLoopDelayP99Ms": 12.713983,
+            "eventLoopDelayMaxMs": 52.559871,
+            "peakRssMb": 103.51171875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3051739,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3030074,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1292,20 +1292,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1875.218,
-            "wallMs": 5008.100941000001,
-            "flushMs": 7.061388000000079,
-            "eventLoopDelayP99Ms": 7.819263,
-            "eventLoopDelayMaxMs": 40.173567,
-            "peakRssMb": 99.8203125,
+            "cpuMs": 2632.382,
+            "wallMs": 5007.347934,
+            "flushMs": 6.1360880000002,
+            "eventLoopDelayP99Ms": 13.115391,
+            "eventLoopDelayMaxMs": 57.901055,
+            "peakRssMb": 101.9921875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3054148,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3031779,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1318,20 +1318,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1844.132,
-            "wallMs": 5008.219814,
-            "flushMs": 7.1214469999995345,
-            "eventLoopDelayP99Ms": 7.729151,
-            "eventLoopDelayMaxMs": 41.943039,
-            "peakRssMb": 98.01171875,
+            "cpuMs": 2604.28,
+            "wallMs": 5008.917816,
+            "flushMs": 8.548837999999705,
+            "eventLoopDelayP99Ms": 12.713983,
+            "eventLoopDelayMaxMs": 49.217535,
+            "peakRssMb": 103.22265625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3052909,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3031331,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1344,20 +1344,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1851.206,
-            "wallMs": 5010.333767,
-            "flushMs": 9.617018999999345,
-            "eventLoopDelayP99Ms": 7.569407,
-            "eventLoopDelayMaxMs": 42.500095,
-            "peakRssMb": 99.0546875,
+            "cpuMs": 2750.221,
+            "wallMs": 5008.218032,
+            "flushMs": 7.409936999999445,
+            "eventLoopDelayP99Ms": 12.492799,
+            "eventLoopDelayMaxMs": 61.014015,
+            "peakRssMb": 101.6953125,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3053461,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3030581,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1370,20 +1370,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1960.631,
-            "wallMs": 5006.864861,
-            "flushMs": 6.588471000000027,
-            "eventLoopDelayP99Ms": 8.343551,
-            "eventLoopDelayMaxMs": 40.009727,
-            "peakRssMb": 101.6796875,
+            "cpuMs": 2607.193,
+            "wallMs": 5009.358071,
+            "flushMs": 7.751309000000219,
+            "eventLoopDelayP99Ms": 12.320767,
+            "eventLoopDelayMaxMs": 55.508991,
+            "peakRssMb": 101.24609375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3049859,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3030090,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1398,20 +1398,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1920.646,
-            "wallMs": 5007.5776749999995,
-            "flushMs": 6.601891000000251,
-            "eventLoopDelayP99Ms": 8.081407,
-            "eventLoopDelayMaxMs": 46.104575,
-            "peakRssMb": 100.03125,
+            "cpuMs": 2676.356,
+            "wallMs": 5013.888448,
+            "flushMs": 12.265085,
+            "eventLoopDelayP99Ms": 11.984895,
+            "eventLoopDelayMaxMs": 53.280767,
+            "peakRssMb": 100.5390625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3051828,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3032103,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1424,20 +1424,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1851.599,
-            "wallMs": 5006.999615000001,
-            "flushMs": 6.476789000000281,
-            "eventLoopDelayP99Ms": 7.610367,
-            "eventLoopDelayMaxMs": 42.926079,
-            "peakRssMb": 99.65625,
+            "cpuMs": 2806.062,
+            "wallMs": 5011.060451,
+            "flushMs": 9.660885000000235,
+            "eventLoopDelayP99Ms": 12.451839,
+            "eventLoopDelayMaxMs": 53.477375,
+            "peakRssMb": 100.81640625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3052855,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3029290,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1450,20 +1450,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1865.933,
-            "wallMs": 5016.827458,
-            "flushMs": 16.098312000000078,
-            "eventLoopDelayP99Ms": 7.757823,
-            "eventLoopDelayMaxMs": 46.792703,
-            "peakRssMb": 99.66015625,
+            "cpuMs": 2598.349,
+            "wallMs": 5008.2370710000005,
+            "flushMs": 6.9322659999997995,
+            "eventLoopDelayP99Ms": 11.960319,
+            "eventLoopDelayMaxMs": 67.829759,
+            "peakRssMb": 100.34765625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3052119,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3030622,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1476,20 +1476,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1856.142,
-            "wallMs": 5010.527316000001,
-            "flushMs": 6.970288000000437,
-            "eventLoopDelayP99Ms": 7.536639,
-            "eventLoopDelayMaxMs": 42.991615,
-            "peakRssMb": 98.25,
+            "cpuMs": 2799.367,
+            "wallMs": 5006.626014,
+            "flushMs": 6.042645999999877,
+            "eventLoopDelayP99Ms": 13.746175,
+            "eventLoopDelayMaxMs": 47.349759,
+            "peakRssMb": 101.79296875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3054254,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3027604,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1502,20 +1502,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1829.42,
-            "wallMs": 5009.077982,
-            "flushMs": 7.9228549999997995,
-            "eventLoopDelayP99Ms": 7.495679,
-            "eventLoopDelayMaxMs": 40.959999,
-            "peakRssMb": 99.48046875,
+            "cpuMs": 2594.199,
+            "wallMs": 5008.611034,
+            "flushMs": 7.503629999999248,
+            "eventLoopDelayP99Ms": 12.632063,
+            "eventLoopDelayMaxMs": 52.133887,
+            "peakRssMb": 101.54296875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38455901,
-            "rawBytes": 38455901,
-            "gzipBytes": 3053283,
+            "wireBytes": 38757273,
+            "rawBytes": 38757273,
+            "gzipBytes": 3029764,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -1532,12 +1532,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 517.22,
-            "wallMs": 5000.818643,
-            "flushMs": 0.09446899999966263,
-            "eventLoopDelayP99Ms": 1.564671,
-            "eventLoopDelayMaxMs": 6.537215,
-            "peakRssMb": 55.81640625
+            "cpuMs": 636.181,
+            "wallMs": 5000.316844,
+            "flushMs": 0.07991000000038184,
+            "eventLoopDelayP99Ms": 1.892351,
+            "eventLoopDelayMaxMs": 4.763647,
+            "peakRssMb": 56.328125
           },
           "net": {
             "requests": 0,
@@ -1556,12 +1556,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 525.24,
-            "wallMs": 5000.216020999999,
-            "flushMs": 0.07533599999987928,
-            "eventLoopDelayP99Ms": 1.645567,
-            "eventLoopDelayMaxMs": 3.717119,
-            "peakRssMb": 56.05859375
+            "cpuMs": 1064.34,
+            "wallMs": 5001.211868,
+            "flushMs": 0.10574499999984255,
+            "eventLoopDelayP99Ms": 2.189311,
+            "eventLoopDelayMaxMs": 3.938303,
+            "peakRssMb": 56.46875
           },
           "net": {
             "requests": 0,
@@ -1580,12 +1580,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 496.935,
-            "wallMs": 5000.985817,
-            "flushMs": 0.0809930000004897,
-            "eventLoopDelayP99Ms": 1.559551,
-            "eventLoopDelayMaxMs": 4.210687,
-            "peakRssMb": 56.4375
+            "cpuMs": 1111.535,
+            "wallMs": 5000.532032,
+            "flushMs": 0.058809000000110245,
+            "eventLoopDelayP99Ms": 2.211839,
+            "eventLoopDelayMaxMs": 3.608575,
+            "peakRssMb": 55.484375
           },
           "net": {
             "requests": 0,
@@ -1604,12 +1604,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 506.793,
-            "wallMs": 5000.352182,
-            "flushMs": 0.07909699999981967,
-            "eventLoopDelayP99Ms": 1.717247,
-            "eventLoopDelayMaxMs": 5.042175,
-            "peakRssMb": 55.0625
+            "cpuMs": 1084.739,
+            "wallMs": 5001.085216,
+            "flushMs": 0.11351900000045134,
+            "eventLoopDelayP99Ms": 2.248703,
+            "eventLoopDelayMaxMs": 4.874239,
+            "peakRssMb": 56.03515625
           },
           "net": {
             "requests": 0,
@@ -1628,12 +1628,12 @@
         {
           "app": {
             "sdk": "none",
-            "cpuMs": 501.02,
-            "wallMs": 5001.028093999999,
-            "flushMs": 0.07447299999967072,
-            "eventLoopDelayP99Ms": 1.628159,
-            "eventLoopDelayMaxMs": 4.612095,
-            "peakRssMb": 55.421875
+            "cpuMs": 1015.586,
+            "wallMs": 5001.2893300000005,
+            "flushMs": 0.07693600000038714,
+            "eventLoopDelayP99Ms": 2.271231,
+            "eventLoopDelayMaxMs": 3.407871,
+            "peakRssMb": 55.46875
           },
           "net": {
             "requests": 0,
@@ -1654,143 +1654,21 @@
         {
           "app": {
             "sdk": "bugbuster",
-            "cpuMs": 1471.074,
-            "wallMs": 5312.313569,
-            "flushMs": 310.2296180000003,
-            "eventLoopDelayP99Ms": 2.582527,
-            "eventLoopDelayMaxMs": 205.651967,
-            "peakRssMb": 132.6328125
-          },
-          "net": {
-            "requests": 1,
-            "wireBytes": 5226355,
-            "rawBytes": 5226355,
-            "gzipBytes": 505474,
-            "folds": 4096,
-            "exemplars": 4096,
-            "exemplarsStored": 4096,
-            "eventsAccounted": 4096,
-            "bugbusterDropped": 45904,
-            "fingerprints": 4096,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1458.675,
-            "wallMs": 5306.634110999999,
-            "flushMs": 108.5509919999995,
-            "eventLoopDelayP99Ms": 3.035135,
-            "eventLoopDelayMaxMs": 199.360511,
-            "peakRssMb": 134.1015625
+            "cpuMs": 3335.896,
+            "wallMs": 5463.2986710000005,
+            "flushMs": 211.21603400000004,
+            "eventLoopDelayP99Ms": 7.352319,
+            "eventLoopDelayMaxMs": 253.362175,
+            "peakRssMb": 225.5703125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 5241832,
-            "rawBytes": 5241832,
-            "gzipBytes": 507069,
-            "folds": 4108,
-            "exemplars": 4108,
-            "exemplarsStored": 4108,
-            "eventsAccounted": 4108,
-            "bugbusterDropped": 45892,
-            "fingerprints": 4108,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1495.972,
-            "wallMs": 5351.498209,
-            "flushMs": 115.74897099999998,
-            "eventLoopDelayP99Ms": 2.990079,
-            "eventLoopDelayMaxMs": 238.026751,
-            "peakRssMb": 133.4140625
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 5254602,
-            "rawBytes": 5254602,
-            "gzipBytes": 508156,
-            "folds": 4118,
-            "exemplars": 4118,
-            "exemplarsStored": 4118,
-            "eventsAccounted": 4118,
-            "bugbusterDropped": 45882,
-            "fingerprints": 4118,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1552.71,
-            "wallMs": 5357.170851,
-            "flushMs": 122.46487900000011,
-            "eventLoopDelayP99Ms": 3.110911,
-            "eventLoopDelayMaxMs": 235.667455,
-            "peakRssMb": 133.26171875
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 5239278,
-            "rawBytes": 5239278,
-            "gzipBytes": 506679,
-            "folds": 4106,
-            "exemplars": 4106,
-            "exemplarsStored": 4106,
-            "eventsAccounted": 4106,
-            "bugbusterDropped": 45894,
-            "fingerprints": 4106,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster",
-            "cpuMs": 1471.536,
-            "wallMs": 5329.410355,
-            "flushMs": 110.11746700000003,
-            "eventLoopDelayP99Ms": 3.121151,
-            "eventLoopDelayMaxMs": 220.594175,
-            "peakRssMb": 133.453125
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 5243109,
-            "rawBytes": 5243109,
-            "gzipBytes": 507163,
-            "folds": 4109,
-            "exemplars": 4109,
-            "exemplarsStored": 4109,
-            "eventsAccounted": 4109,
-            "bugbusterDropped": 45891,
-            "fingerprints": 4109,
-            "spans": 0
-          }
-        }
-      ],
-      "bugbuster-noloss": [
-        {
-          "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2781.788,
-            "wallMs": 6391.4221450000005,
-            "flushMs": 214.1602440000006,
-            "eventLoopDelayP99Ms": 3.457023,
-            "eventLoopDelayMaxMs": 1178.599423,
-            "peakRssMb": 277.9375
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 11429174,
-            "rawBytes": 11429174,
-            "gzipBytes": 1097486,
-            "folds": 5010,
-            "exemplars": 10010,
-            "exemplarsStored": 10010,
+            "wireBytes": 11525636,
+            "rawBytes": 11525636,
+            "gzipBytes": 1095926,
+            "folds": 5015,
+            "exemplars": 10015,
+            "exemplarsStored": 10015,
             "eventsAccounted": 50000,
             "bugbusterDropped": 0,
             "fingerprints": 5000,
@@ -1799,22 +1677,22 @@
         },
         {
           "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2929.492,
-            "wallMs": 6385.267806,
-            "flushMs": 196.4822750000003,
-            "eventLoopDelayP99Ms": 2.254847,
-            "eventLoopDelayMaxMs": 1190.133759,
-            "peakRssMb": 244.3203125
+            "sdk": "bugbuster",
+            "cpuMs": 3302.563,
+            "wallMs": 5472.361821,
+            "flushMs": 208.542915,
+            "eventLoopDelayP99Ms": 8.658943,
+            "eventLoopDelayMaxMs": 265.158655,
+            "peakRssMb": 214.01953125
           },
           "net": {
             "requests": 2,
-            "wireBytes": 11429174,
-            "rawBytes": 11429174,
-            "gzipBytes": 1097487,
-            "folds": 5010,
-            "exemplars": 10010,
-            "exemplarsStored": 10010,
+            "wireBytes": 11521811,
+            "rawBytes": 11521811,
+            "gzipBytes": 1095719,
+            "folds": 5012,
+            "exemplars": 10012,
+            "exemplarsStored": 10012,
             "eventsAccounted": 50000,
             "bugbusterDropped": 0,
             "fingerprints": 5000,
@@ -1823,43 +1701,19 @@
         },
         {
           "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2810.089,
-            "wallMs": 6387.849759000001,
-            "flushMs": 214.91630900000018,
-            "eventLoopDelayP99Ms": 2.942975,
-            "eventLoopDelayMaxMs": 1174.405119,
-            "peakRssMb": 279.71484375
+            "sdk": "bugbuster",
+            "cpuMs": 3285.349,
+            "wallMs": 5482.974481,
+            "flushMs": 239.50025900000037,
+            "eventLoopDelayP99Ms": 7.634943,
+            "eventLoopDelayMaxMs": 243.924991,
+            "peakRssMb": 225.015625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 11426642,
-            "rawBytes": 11426642,
-            "gzipBytes": 1096837,
-            "folds": 5008,
-            "exemplars": 10008,
-            "exemplarsStored": 10008,
-            "eventsAccounted": 50000,
-            "bugbusterDropped": 0,
-            "fingerprints": 5000,
-            "spans": 0
-          }
-        },
-        {
-          "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2779.22,
-            "wallMs": 6298.429007,
-            "flushMs": 205.5315929999997,
-            "eventLoopDelayP99Ms": 2.353151,
-            "eventLoopDelayMaxMs": 1093.664767,
-            "peakRssMb": 277.50390625
-          },
-          "net": {
-            "requests": 2,
-            "wireBytes": 11430440,
-            "rawBytes": 11430440,
-            "gzipBytes": 1097227,
+            "wireBytes": 11520536,
+            "rawBytes": 11520536,
+            "gzipBytes": 1094348,
             "folds": 5011,
             "exemplars": 10011,
             "exemplarsStored": 10011,
@@ -1871,22 +1725,168 @@
         },
         {
           "app": {
-            "sdk": "bugbuster-noloss",
-            "cpuMs": 2786.533,
-            "wallMs": 6427.753828999999,
-            "flushMs": 228.92486999999983,
-            "eventLoopDelayP99Ms": 3.291135,
-            "eventLoopDelayMaxMs": 1200.619519,
-            "peakRssMb": 277.72265625
+            "sdk": "bugbuster",
+            "cpuMs": 3385.377,
+            "wallMs": 5489.56179,
+            "flushMs": 225.63742400000046,
+            "eventLoopDelayP99Ms": 10.592255,
+            "eventLoopDelayMaxMs": 265.420799,
+            "peakRssMb": 220.640625
           },
           "net": {
             "requests": 2,
-            "wireBytes": 11431706,
-            "rawBytes": 11431706,
-            "gzipBytes": 1097903,
+            "wireBytes": 11526911,
+            "rawBytes": 11526911,
+            "gzipBytes": 1095619,
+            "folds": 5016,
+            "exemplars": 10016,
+            "exemplarsStored": 10016,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster",
+            "cpuMs": 3504.187,
+            "wallMs": 5558.658911,
+            "flushMs": 230.7377550000001,
+            "eventLoopDelayP99Ms": 8.740863,
+            "eventLoopDelayMaxMs": 328.990719,
+            "peakRssMb": 224.07421875
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11517986,
+            "rawBytes": 11517986,
+            "gzipBytes": 1095059,
+            "folds": 5009,
+            "exemplars": 10009,
+            "exemplarsStored": 10009,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        }
+      ],
+      "bugbuster-noloss": [
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 3285.214,
+            "wallMs": 5448.190326999999,
+            "flushMs": 182.13423199999943,
+            "eventLoopDelayP99Ms": 6.811647,
+            "eventLoopDelayMaxMs": 267.386879,
+            "peakRssMb": 224.95703125
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11521811,
+            "rawBytes": 11521811,
+            "gzipBytes": 1095766,
             "folds": 5012,
             "exemplars": 10012,
             "exemplarsStored": 10012,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 3457.92,
+            "wallMs": 5443.664051,
+            "flushMs": 195.25073499999962,
+            "eventLoopDelayP99Ms": 8.773631,
+            "eventLoopDelayMaxMs": 250.216447,
+            "peakRssMb": 223.92578125
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11551136,
+            "rawBytes": 11551136,
+            "gzipBytes": 1097880,
+            "folds": 5035,
+            "exemplars": 10035,
+            "exemplarsStored": 10035,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 3234.76,
+            "wallMs": 5458.018565,
+            "flushMs": 196.04774499999985,
+            "eventLoopDelayP99Ms": 7.974911,
+            "eventLoopDelayMaxMs": 263.847935,
+            "peakRssMb": 229.671875
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11533286,
+            "rawBytes": 11533286,
+            "gzipBytes": 1097053,
+            "folds": 5021,
+            "exemplars": 10021,
+            "exemplarsStored": 10021,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 3244.111,
+            "wallMs": 5433.411836,
+            "flushMs": 198.3901539999997,
+            "eventLoopDelayP99Ms": 7.458815,
+            "eventLoopDelayMaxMs": 235.798527,
+            "peakRssMb": 226.4375
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11515436,
+            "rawBytes": 11515436,
+            "gzipBytes": 1095045,
+            "folds": 5007,
+            "exemplars": 10007,
+            "exemplarsStored": 10007,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
+            "spans": 0
+          }
+        },
+        {
+          "app": {
+            "sdk": "bugbuster-noloss",
+            "cpuMs": 3286.342,
+            "wallMs": 5422.517261,
+            "flushMs": 189.5574859999997,
+            "eventLoopDelayP99Ms": 8.097791,
+            "eventLoopDelayMaxMs": 234.356735,
+            "peakRssMb": 225.5234375
+          },
+          "net": {
+            "requests": 2,
+            "wireBytes": 11519261,
+            "rawBytes": 11519261,
+            "gzipBytes": 1095006,
+            "folds": 5010,
+            "exemplars": 10010,
+            "exemplarsStored": 10010,
             "eventsAccounted": 50000,
             "bugbusterDropped": 0,
             "fingerprints": 5000,
@@ -1898,120 +1898,120 @@
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1413.049,
-            "wallMs": 5226.506571999999,
-            "flushMs": 40.19480899999962,
-            "eventLoopDelayP99Ms": 2.177023,
-            "eventLoopDelayMaxMs": 188.088319,
-            "peakRssMb": 124.1484375
+            "cpuMs": 3388.065,
+            "wallMs": 5279.435544,
+            "flushMs": 66.89720699999998,
+            "eventLoopDelayP99Ms": 8.962047,
+            "eventLoopDelayMaxMs": 213.647359,
+            "peakRssMb": 203.0859375
           },
           "net": {
             "requests": 1,
-            "wireBytes": 456413,
-            "rawBytes": 5246787,
-            "gzipBytes": 507350,
-            "folds": 4112,
-            "exemplars": 4112,
-            "exemplarsStored": 4112,
-            "eventsAccounted": 4112,
-            "bugbusterDropped": 45888,
-            "fingerprints": 4112,
+            "wireBytes": 1066523,
+            "rawBytes": 11520596,
+            "gzipBytes": 1094018,
+            "folds": 5000,
+            "exemplars": 10014,
+            "exemplarsStored": 10014,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
             "spans": 0
           }
         },
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1413.176,
-            "wallMs": 5235.8221300000005,
-            "flushMs": 34.75145100000009,
-            "eventLoopDelayP99Ms": 3.280895,
-            "eventLoopDelayMaxMs": 201.981951,
-            "peakRssMb": 125.65625
+            "cpuMs": 3402.272,
+            "wallMs": 5309.792007,
+            "flushMs": 79.13255200000003,
+            "eventLoopDelayP99Ms": 7.745535,
+            "eventLoopDelayMaxMs": 231.735295,
+            "peakRssMb": 210.99609375
           },
           "net": {
             "requests": 1,
-            "wireBytes": 455019,
-            "rawBytes": 5237848,
-            "gzipBytes": 506488,
-            "folds": 4105,
-            "exemplars": 4105,
-            "exemplarsStored": 4105,
-            "eventsAccounted": 4105,
-            "bugbusterDropped": 45895,
-            "fingerprints": 4105,
+            "wireBytes": 1066511,
+            "rawBytes": 11517545,
+            "gzipBytes": 1094444,
+            "folds": 5000,
+            "exemplars": 10011,
+            "exemplarsStored": 10011,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
             "spans": 0
           }
         },
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1417.631,
-            "wallMs": 5208.943058000001,
-            "flushMs": 31.67443700000058,
-            "eventLoopDelayP99Ms": 2.523135,
-            "eventLoopDelayMaxMs": 178.126847,
-            "peakRssMb": 125.109375
+            "cpuMs": 3320.594,
+            "wallMs": 5295.325043,
+            "flushMs": 74.73862699999972,
+            "eventLoopDelayP99Ms": 6.393855,
+            "eventLoopDelayMaxMs": 222.298111,
+            "peakRssMb": 204.18359375
           },
           "net": {
             "requests": 1,
-            "wireBytes": 456440,
-            "rawBytes": 5236571,
-            "gzipBytes": 506201,
-            "folds": 4104,
-            "exemplars": 4104,
-            "exemplarsStored": 4104,
-            "eventsAccounted": 4104,
-            "bugbusterDropped": 45896,
-            "fingerprints": 4104,
+            "wireBytes": 1067799,
+            "rawBytes": 11526698,
+            "gzipBytes": 1095746,
+            "folds": 5000,
+            "exemplars": 10020,
+            "exemplarsStored": 10020,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
             "spans": 0
           }
         },
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1364.801,
-            "wallMs": 5206.16918,
-            "flushMs": 30.012125000000196,
-            "eventLoopDelayP99Ms": 1.807359,
-            "eventLoopDelayMaxMs": 175.898623,
-            "peakRssMb": 125.1640625
+            "cpuMs": 3384.11,
+            "wallMs": 5296.743890000001,
+            "flushMs": 72.87912400000005,
+            "eventLoopDelayP99Ms": 8.945663,
+            "eventLoopDelayMaxMs": 224.657407,
+            "peakRssMb": 203.6484375
           },
           "net": {
             "requests": 1,
-            "wireBytes": 455154,
-            "rawBytes": 5239125,
-            "gzipBytes": 506652,
-            "folds": 4106,
-            "exemplars": 4106,
-            "exemplarsStored": 4106,
-            "eventsAccounted": 4106,
-            "bugbusterDropped": 45894,
-            "fingerprints": 4106,
+            "wireBytes": 1065680,
+            "rawBytes": 11507375,
+            "gzipBytes": 1094191,
+            "folds": 5000,
+            "exemplars": 10001,
+            "exemplarsStored": 10001,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
             "spans": 0
           }
         },
         {
           "app": {
             "sdk": "bugbuster-agent",
-            "cpuMs": 1374.394,
-            "wallMs": 5206.067862,
-            "flushMs": 35.233970999999656,
-            "eventLoopDelayP99Ms": 2.701311,
-            "eventLoopDelayMaxMs": 171.966463,
-            "peakRssMb": 125.76953125
+            "cpuMs": 3342.947,
+            "wallMs": 5294.431822,
+            "flushMs": 75.16974699999992,
+            "eventLoopDelayP99Ms": 8.536063,
+            "eventLoopDelayMaxMs": 220.856319,
+            "peakRssMb": 206.28125
           },
           "net": {
             "requests": 1,
-            "wireBytes": 455493,
-            "rawBytes": 5239125,
-            "gzipBytes": 506410,
-            "folds": 4106,
-            "exemplars": 4106,
-            "exemplarsStored": 4106,
-            "eventsAccounted": 4106,
-            "bugbusterDropped": 45894,
-            "fingerprints": 4106,
+            "wireBytes": 1066374,
+            "rawBytes": 11525681,
+            "gzipBytes": 1094763,
+            "folds": 5000,
+            "exemplars": 10019,
+            "exemplarsStored": 10019,
+            "eventsAccounted": 50000,
+            "bugbusterDropped": 0,
+            "fingerprints": 5000,
             "spans": 0
           }
         }
@@ -2020,20 +2020,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1877.88,
-            "wallMs": 5010.033461999999,
-            "flushMs": 9.203214999999545,
-            "eventLoopDelayP99Ms": 7.700479,
-            "eventLoopDelayMaxMs": 40.697855,
-            "peakRssMb": 99.19921875,
+            "cpuMs": 2782.637,
+            "wallMs": 5009.054061999999,
+            "flushMs": 8.500575000000026,
+            "eventLoopDelayP99Ms": 13.148159,
+            "eventLoopDelayMaxMs": 69.926911,
+            "peakRssMb": 101.37109375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440990,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420540,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2046,20 +2046,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1854.568,
-            "wallMs": 5009.395072,
-            "flushMs": 7.878952000000027,
-            "eventLoopDelayP99Ms": 7.634943,
-            "eventLoopDelayMaxMs": 42.893311,
-            "peakRssMb": 98.7890625,
+            "cpuMs": 2763.475,
+            "wallMs": 5011.731863,
+            "flushMs": 10.16653899999983,
+            "eventLoopDelayP99Ms": 13.197311,
+            "eventLoopDelayMaxMs": 50.888703,
+            "peakRssMb": 101.12109375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3439365,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3421604,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2072,20 +2072,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1870.459,
-            "wallMs": 5015.407858,
-            "flushMs": 15.133262000000286,
-            "eventLoopDelayP99Ms": 7.823359,
-            "eventLoopDelayMaxMs": 48.594943,
-            "peakRssMb": 99.08203125,
+            "cpuMs": 2732.9,
+            "wallMs": 5014.125695,
+            "flushMs": 13.733384999999544,
+            "eventLoopDelayP99Ms": 13.058047,
+            "eventLoopDelayMaxMs": 60.325887,
+            "peakRssMb": 101.734375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3442417,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420581,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2098,20 +2098,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1811.913,
-            "wallMs": 5008.627994,
-            "flushMs": 8.177929000000404,
-            "eventLoopDelayP99Ms": 7.503871,
-            "eventLoopDelayMaxMs": 49.414143,
-            "peakRssMb": 99.87109375,
+            "cpuMs": 2742.428,
+            "wallMs": 5013.975735,
+            "flushMs": 12.164173999999548,
+            "eventLoopDelayP99Ms": 12.664831,
+            "eventLoopDelayMaxMs": 49.250303,
+            "peakRssMb": 101.70703125,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440423,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420907,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2124,20 +2124,20 @@
         {
           "app": {
             "sdk": "otel",
-            "cpuMs": 1899.671,
-            "wallMs": 5006.782843999999,
-            "flushMs": 6.373145999999906,
-            "eventLoopDelayP99Ms": 7.942143,
-            "eventLoopDelayMaxMs": 44.826623,
-            "peakRssMb": 98.6015625,
+            "cpuMs": 2761.17,
+            "wallMs": 5009.003619,
+            "flushMs": 8.087294999999358,
+            "eventLoopDelayP99Ms": 12.738559,
+            "eventLoopDelayMaxMs": 50.397183,
+            "peakRssMb": 101.4765625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440363,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420599,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2152,20 +2152,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1863.755,
-            "wallMs": 5008.062141,
-            "flushMs": 6.8173100000003615,
-            "eventLoopDelayP99Ms": 7.434239,
-            "eventLoopDelayMaxMs": 44.695551,
-            "peakRssMb": 98.546875,
+            "cpuMs": 2849.23,
+            "wallMs": 5012.669873,
+            "flushMs": 11.400212000000465,
+            "eventLoopDelayP99Ms": 12.976127,
+            "eventLoopDelayMaxMs": 64.651263,
+            "peakRssMb": 100.77734375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440240,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420874,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2178,20 +2178,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1859.459,
-            "wallMs": 5009.36148,
-            "flushMs": 8.793542999999772,
-            "eventLoopDelayP99Ms": 7.798783,
-            "eventLoopDelayMaxMs": 45.219839,
-            "peakRssMb": 99.6171875,
+            "cpuMs": 2758.747,
+            "wallMs": 5011.068923,
+            "flushMs": 10.185339999999997,
+            "eventLoopDelayP99Ms": 13.230079,
+            "eventLoopDelayMaxMs": 51.249151,
+            "peakRssMb": 101.359375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440027,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3421135,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2204,20 +2204,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1832.551,
-            "wallMs": 5010.186506,
-            "flushMs": 9.422229000000698,
-            "eventLoopDelayP99Ms": 7.397375,
-            "eventLoopDelayMaxMs": 40.927231,
-            "peakRssMb": 100.5859375,
+            "cpuMs": 2770.015,
+            "wallMs": 5012.964572,
+            "flushMs": 11.473256999999649,
+            "eventLoopDelayP99Ms": 12.541951,
+            "eventLoopDelayMaxMs": 49.971199,
+            "peakRssMb": 100.26171875,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3442471,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420544,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2230,20 +2230,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1823.851,
-            "wallMs": 5006.911568,
-            "flushMs": 6.2570910000004005,
-            "eventLoopDelayP99Ms": 7.335935,
-            "eventLoopDelayMaxMs": 44.793855,
-            "peakRssMb": 99.2109375,
+            "cpuMs": 2783.749,
+            "wallMs": 5012.479297999999,
+            "flushMs": 10.583905999999843,
+            "eventLoopDelayP99Ms": 13.500415,
+            "eventLoopDelayMaxMs": 59.932671,
+            "peakRssMb": 101.28515625,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3440665,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3419107,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,
@@ -2256,20 +2256,20 @@
         {
           "app": {
             "sdk": "otel-noloss",
-            "cpuMs": 1872.339,
-            "wallMs": 5007.0522120000005,
-            "flushMs": 6.695457000000715,
-            "eventLoopDelayP99Ms": 7.659519,
-            "eventLoopDelayMaxMs": 45.481983,
-            "peakRssMb": 102.64453125,
+            "cpuMs": 2761.702,
+            "wallMs": 5010.368565000001,
+            "flushMs": 8.709388000000217,
+            "eventLoopDelayP99Ms": 12.902399,
+            "eventLoopDelayMaxMs": 43.712511,
+            "peakRssMb": 100.9375,
             "otelExported": 50000,
             "otelDropped": 0
           },
           "net": {
             "requests": 98,
-            "wireBytes": 38439394,
-            "rawBytes": 38439394,
-            "gzipBytes": 3443259,
+            "wireBytes": 38740766,
+            "rawBytes": 38740766,
+            "gzipBytes": 3420583,
             "folds": 0,
             "exemplars": 0,
             "exemplarsStored": 0,

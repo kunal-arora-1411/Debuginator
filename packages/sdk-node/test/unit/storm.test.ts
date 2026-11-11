@@ -174,7 +174,10 @@ describe("init() under an error storm", () => {
   }
 
   const items = (type: string) =>
-    posts.flat().filter((item) => item.type === type).map((item) => item.payload);
+    posts
+      .flat()
+      .filter((item) => item.type === type)
+      .map((item) => item.payload);
   const folded = () => (items("fold") as FoldDelta[]).reduce((sum, d) => sum + d.count, 0);
   const dropped = () =>
     (items("meta") as DropCounters[]).reduce((sum, m) => sum + m.droppedBufferFull, 0);

@@ -162,8 +162,11 @@ changing any tested behavior:
 - **The "worker" pipeline (stack parse → redact → fingerprint → fold → serialize) runs deferred
   on the same thread, not inside a real `node:worker_threads` Worker.** The architecture doc calls
   for a worker thread; what actually matters for the hot-path budget is that this work never runs
-  *synchronously inside the request's own call stack* — which holds true here, since it's deferred
-  to the periodic flush timer. True OS-thread parallelism (and the message-passing/structured-clone
+  *synchronously inside the request's own call stack* — which holds true here: captured errors
+  are folded soon after, in passes of at most a few milliseconds (`setImmediate`), so a storm
+  neither fills the buffer nor freezes the app; the flush then sends what is already folded. A
+  repeated stack is fingerprinted once (a byte-capped cache), and an occurrence's full event is
+  built only if it is kept as an example. True OS-thread parallelism (and the message-passing/structured-clone
   work that requires) is a fast-follow, not a correctness requirement at pilot scale.
 - **`HttpTransport` has no separate connect-phase timeout** — `fetch`'s `AbortController` only
   gives one total-request timeout, so `connectTimeoutMs` is accepted but not independently

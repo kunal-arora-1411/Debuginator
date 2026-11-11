@@ -10,7 +10,7 @@ Same storm, same machine, same collector, one fresh process per run. Latest resu
 
 ```bash
 pnpm build
-pnpm bench:storm                                   # all scenarios, 5 runs each (~12 min)
+pnpm bench:storm                                   # all scenarios, 5 runs each (~15–20 min)
 pnpm bench:storm -- --runs 1 --scenarios storm     # a quick look
 ```
 
@@ -24,20 +24,40 @@ Options: `--events 50000`, `--rate 10000` (errors per second), `--runs 5`,
 - **The core claim holds.** For a storm of one or a few kinds of error, BugBuster sends kilobytes
   where OpenTelemetry sends tens of megabytes (about 8,000× less for one repeated error), and a
   backend writes a few dozen records instead of 50,000.
-- **At default settings, BugBuster drops most of a fast storm.** The error buffer (8 MB, budgeted
-  at about 2 KB per held error) holds ~4,100 errors per 5-second flush window; past that, errors
-  are dropped before they are folded. Every drop is counted in the SDK's drop counters, but the
-  issue's count comes out too low. OpenTelemetry's defaults lost nothing at this rate.
-- **Keeping everything costs more app CPU than OpenTelemetry** (about 1.9 s vs 1.3 s added for
-  50,000 errors): each error is stack-parsed, redacted and hashed, even though only a handful
-  become example events.
-- **The fold freezes the event loop.** The flush folds the whole window at once on the main
-  thread: up to about 1 second for 50,000 held errors.
-- **With thousands of kinds, there is little to group.** In the `cardinality` scenario BugBuster
-  sends about as much as OpenTelemetry (gzipped), and writes 15,000 records.
-- **Fixed along the way:** `shutdown()` did not wait for a periodic flush still sending, so a
-  large batch in flight at exit was lost and never counted (49,987 of 50,000 errors in the first
-  run of the `cardinality` scenario). Flushes now run one at a time.
+- **Nothing is lost at default settings.** All 50,000 errors are counted in every scenario, with
+  the default 8 MB buffer.
+- **Less app CPU and memory than OpenTelemetry when errors repeat:** about 1.4 s vs 1.75 s of CPU
+  added, and 20 MB vs 44 MB of memory, for 50,000 identical errors.
+- **No long freezes when errors repeat.** The longest event-loop pause is about 35 ms (via the
+  Agent, about 13 ms), against OpenTelemetry's 54 ms.
+- **With thousands of kinds, BugBuster still costs more than OpenTelemetry.** In the
+  `cardinality` scenario (5,000 kinds) BugBuster sends a third of OpenTelemetry's bytes (gzipped)
+  but writes 15,000 records, adds about 2.2 s of CPU against 1.7 s and 168 MB of memory against
+  45 MB, and the final flush pauses the event loop for about 250 ms: it builds every kept example
+  event (two per issue) and encodes an 11 MB envelope in one go.
+
+### What changed since the first run
+
+The first run, on the SDK as it was, found three problems; all three came from holding every
+error until the 5-second flush and then processing the whole window at once. Same machine, both
+runs, `storm` scenario:
+
+| 50,000 identical errors | Before | After | OpenTelemetry |
+|---|---:|---:|---:|
+| Delivered, default 8 MB buffer | 4,107 (45,893 dropped, counted) | **50,000** | 50,000 |
+| Longest event-loop freeze (buffer sized to keep all) | 1,158 ms | **33 ms** | 54 ms |
+| App CPU added (buffer sized to keep all) | 2,515 ms | **1,462 ms** | 1,762 ms |
+| Peak RSS added (buffer sized to keep all) | 109 MB | **19 MB** | 46 MB |
+
+- **Errors are folded as they arrive,** a few milliseconds at a time, instead of being held whole
+  until the flush. The buffer only holds the last moments' errors, so it no longer overflows in a
+  storm; memory follows the number of distinct errors, not how often they repeat.
+- **Per-error work is done once per stack:** a repeated error's fingerprint comes from a cache
+  instead of a stack parse and a hash, and its full event (redaction, ids) is built only if it is
+  kept as one of an issue's few example events.
+- **Fixed earlier:** `shutdown()` did not wait for a periodic flush still sending, so a large
+  batch in flight at exit was lost and never counted (49,987 of 50,000 errors in the first run of
+  the `cardinality` scenario). Flushes now run one at a time.
 
 ## How it works
 
