@@ -54,7 +54,7 @@ importers:
         specifier: ^0.301.1
         version: 0.301.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace':
-        specifier: 3.1.1
+        specifier: ^3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
 
   examples/demo-app:
