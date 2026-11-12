@@ -9,6 +9,8 @@ import {
   type ResolvedOrg,
 } from "@bugbusterhq/types";
 import {
+  CAPABILITY_SERVICE_ITEMS,
+  HEADER_CAPABILITIES,
   HEADER_CONFIG_VERSION,
   HEADER_RETRY_AFTER,
   HEADER_SAMPLE_DIRECTIVE,
@@ -852,6 +854,8 @@ export function registerRoutes(
     reply.header(HEADER_SAMPLE_DIRECTIVE, JSON.stringify(directives.sample));
     reply.header(HEADER_SUPPRESS_FINGERPRINTS, JSON.stringify(directives.suppressFingerprints));
     reply.header(HEADER_CONFIG_VERSION, String(directives.configVersion));
+    // Formats this backend reads beyond the original one, so an SDK knows it may use them.
+    reply.header(HEADER_CAPABILITIES, CAPABILITY_SERVICE_ITEMS);
     if (directives.retryAfterSeconds !== undefined) {
       reply.header(HEADER_RETRY_AFTER, String(directives.retryAfterSeconds));
     }

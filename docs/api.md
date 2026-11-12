@@ -25,6 +25,12 @@ The wire endpoint the Agent (or, in direct/fallback mode, the SDK itself) posts 
   | `X-BB-Suppress-Fingerprints` | JSON array of fingerprints to send counts-only for |
   | `X-BB-Config-Version` | integer, for the SDK to detect a directive change |
   | `X-BB-Retry-After` | present only when the client should pause before its next send |
+  | `X-BB-Capabilities` | comma-separated formats this backend reads beyond the original: `service-items` |
+
+- **`service` items:** a log line may leave out `service` when a `{"type":"service","payload":
+  {name, version, environment}}` item comes before it in the same body; it takes the last one
+  before it. A line with neither is rejected. SDKs send the service this way, once per batch,
+  only after a response has carried `X-BB-Capabilities: service-items`.
 
   v1 reality (`packages/backend/src/directives.ts`): at pilot scale there's nothing to sample down
   or suppress, so this always returns the "keep everything" directive. The wire mechanism is real

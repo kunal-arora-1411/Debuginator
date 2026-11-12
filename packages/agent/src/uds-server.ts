@@ -7,9 +7,18 @@ import type {
   EnvelopeItem,
   FoldDelta,
   Priority,
+  LogEntry,
   RouteDelta,
+  ServiceContext,
 } from "@bugbusterhq/types";
-import { decodeEnvelopeItems, encodeEnvelope, splitIntoBatches } from "@bugbusterhq/types";
+import {
+  AGENT_PROTOCOL,
+  encodeControlLine,
+  encodeEnvelope,
+  MAX_PROTOCOL_LINE_CHARS,
+  splitIntoBatches,
+  type Directives,
+} from "@bugbusterhq/types";
 import { mergeFoldDeltas } from "./merge-fold-deltas.js";
 import { mergeRouteDeltas } from "./merge-route-deltas.js";
 import {
@@ -80,6 +89,17 @@ export class UdsServer {
   private pendingLogBytes = 0;
   private droppedLogs = 0;
   private timer?: NodeJS.Timeout;
+  /** Connected SDKs, kept open (protocol 2) or writing one batch (protocol 1). */
+  private readonly sockets = new Set<Socket>();
+  /** The connections that said hello (protocol 2): the only ones the Agent ever writes to. */
+  private readonly talking = new Set<Socket>();
+  /**
+   * Per connection, the service its log lines come from when they leave it out: set by the last
+   * `service` item on that connection (envelope.ts). Lines are forwarded with it filled back in.
+   */
+  private readonly serviceOf = new WeakMap<Socket, ServiceContext>();
+  /** The backend's latest instructions, as the line sent to every SDK; undefined until a send. */
+  private directivesLine?: string;
 
   constructor(private readonly options: UdsServerOptions) {
     this.server = createServer((socket) => this.handleConnection(socket));
@@ -88,13 +108,86 @@ export class UdsServer {
     });
   }
 
+  /**
+   * Items are read line by line as they arrive (agent-protocol.ts): an SDK that keeps its
+   * connection open writes batch after batch on it, and one that writes a single batch and closes
+   * (protocol 1) is read the same way. A connection that says hello is answered with a hello and
+   * the backend's latest instructions, and gets each new set of instructions after that.
+   */
   private handleConnection(socket: Socket): void {
-    const chunks: Buffer[] = [];
-    socket.on("data", (chunk: Buffer) => chunks.push(chunk));
-    socket.on("end", () => this.ingestItems(decodeEnvelopeItems(Buffer.concat(chunks))));
+    this.sockets.add(socket);
+    socket.setEncoding("utf8"); // a multi-byte character split across chunks is decoded whole
+    let partial = "";
+    socket.on("data", (chunk: string) => {
+      let start = 0;
+      for (let nl = chunk.indexOf("\n"); nl !== -1; nl = chunk.indexOf("\n", start)) {
+        const line = partial + chunk.slice(start, nl);
+        partial = "";
+        start = nl + 1;
+        this.ingestLine(line, socket);
+      }
+      partial += chunk.slice(start);
+      // Only a broken or hostile client sends a line this long; drop it rather than buffer it.
+      if (partial.length > MAX_PROTOCOL_LINE_CHARS) socket.destroy();
+    });
+    socket.on("end", () => {
+      this.ingestLine(partial, socket); // a stream cut mid-line: the tail parses or is dropped
+      partial = "";
+    });
+    socket.on("close", () => {
+      this.sockets.delete(socket);
+      this.talking.delete(socket);
+    });
     socket.on("error", () => {
       // One misbehaving client connection must not affect any other client or the Agent itself.
     });
+  }
+
+  private applyResult(result: { directives?: Directives }): void {
+    if (result.directives) this.updateDirectives(result.directives);
+  }
+
+  private ingestLine(line: string, socket: Socket): void {
+    if (line.length === 0) return;
+    try {
+      const item = JSON.parse(line) as EnvelopeItem | { type: "hello" };
+      if (item.type === "hello") {
+        this.talking.add(socket);
+        socket.write(
+          encodeControlLine({ type: "hello", payload: { protocol: AGENT_PROTOCOL } }) +
+            (this.directivesLine ?? ""),
+        );
+        return;
+      }
+      if (item.type === "service") {
+        this.serviceOf.set(socket, item.payload);
+        return;
+      }
+      if (item.type === "log" && item.payload.service === undefined) {
+        const service = this.serviceOf.get(socket);
+        if (service === undefined) return; // no service to give it: it could not be stored
+        this.ingestItems([{ ...item, payload: { ...item.payload, service } }]);
+        return;
+      }
+      this.ingestItems([item]);
+    } catch {
+      // A corrupt or truncated line from an untrusted sender is dropped, never thrown.
+    }
+  }
+
+  /**
+   * Passes the backend's instructions to every connected SDK, when they change: sampling rates
+   * and suppressed fingerprints. Not the pause (retryAfterSeconds) — that one is the Agent's to
+   * honor (agent-protocol.ts).
+   */
+  private updateDirectives(directives: Directives): void {
+    const { retryAfterSeconds: _ignored, ...forSdks } = directives;
+    const line = encodeControlLine({ type: "directives", payload: forSdks });
+    if (line === this.directivesLine) return;
+    this.directivesLine = line;
+    for (const socket of this.talking) {
+      if (socket.writable) socket.write(line);
+    }
   }
 
   private ingestItems(items: EnvelopeItem[]): void {
@@ -106,8 +199,9 @@ export class UdsServer {
           priority: item.priority,
           payload: item.payload as BugBusterEvent,
         });
-      } else if (item.type === "log") {
-        this.acceptLog({ priority: item.priority, payload: item.payload });
+      } else if (item.type === "log" && item.payload.service !== undefined) {
+        // Checked just above: a line with its service, the only kind that can be stored.
+        this.acceptLog({ priority: item.priority, payload: item.payload as LogEntry });
       } else if (item.type === "meta") {
         this.pendingMeta.push(item.payload);
       } else if (item.type === "route") {
@@ -159,7 +253,11 @@ export class UdsServer {
     if (this.timer) clearInterval(this.timer);
     const half = (this.options.stopTimeoutMs ?? 10_000) / 2;
     const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
+    // Kept connections never end on their own: ask each SDK to finish. It sends what it has
+    // already written, then closes; close() above resolves when the last one has.
+    for (const socket of this.sockets) socket.end();
     await Promise.race([closed, sleep(half)]);
+    for (const socket of this.sockets) socket.destroy(); // still there after the grace period
     await Promise.race([this.flush(), sleep(half)]);
   }
 
@@ -183,7 +281,7 @@ export class UdsServer {
       const spooled = await this.options.spool.drainAll();
       for (const payload of spooled) {
         try {
-          await this.options.httpClient.send(payload);
+          this.applyResult(await this.options.httpClient.send(payload));
         } catch {
           await this.options.spool.write(payload); // still down — re-spool and try again later
         }
@@ -266,7 +364,7 @@ export class UdsServer {
 
     for (const payload of payloads) {
       try {
-        await this.options.httpClient.send(payload);
+        this.applyResult(await this.options.httpClient.send(payload));
       } catch {
         if (this.options.spool) await this.options.spool.write(payload);
         // no spool configured: batch is lost, matching the SDK's own documented behavior when its

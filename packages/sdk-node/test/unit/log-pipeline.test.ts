@@ -10,10 +10,13 @@ let port: number;
 let posts: EnvelopeItem[][];
 /** POSTs left to reject (non-retryable 400) before accepting again; rejected bodies aren't kept. */
 let rejectNext: number;
+/** Whether this backend says it fills in a line's service from a `service` item. */
+let advertiseServiceItems: boolean;
 
 beforeEach(async () => {
   posts = [];
   rejectNext = 0;
+  advertiseServiceItems = false;
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -24,6 +27,7 @@ beforeEach(async () => {
         return;
       }
       posts.push(decodeEnvelopeItems(Buffer.concat(chunks)));
+      if (advertiseServiceItems) res.setHeader("X-BB-Capabilities", "service-items");
       res.writeHead(202).end();
     });
   });
@@ -303,4 +307,38 @@ describe("log lines leave as they come, not every 5 seconds", () => {
     // as a gap too.
     expect(longestGapMs).toBeLessThan(250);
   }, 20_000);
+});
+
+describe("the service description, once per batch", () => {
+  it("sends it on every line until the backend says it fills it in, then once per batch", async () => {
+    advertiseServiceItems = true;
+    const c = client({ logFlushDelayMs: 30 });
+    c.log.info("first");
+    for (let i = 0; i < 40 && posts.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+    c.log.info("second");
+    c.log.info("third");
+    await c.shutdown();
+
+    // Before any response, the SDK cannot know: every line carries its service, as always.
+    const [first, ...later] = posts;
+    expect(first!.some((i) => i.type === "service")).toBe(false);
+    expect(first!.filter((i) => i.type === "log").every((i) => i.payload.service)).toBe(true);
+
+    // After the backend has said so: one service item, then lines without it.
+    const laterLines = later.flat().filter((i) => i.type === "log");
+    expect(laterLines.map((i) => i.payload.message)).toEqual(["second", "third"]);
+    expect(laterLines.every((i) => i.payload.service === undefined)).toBe(true);
+    const service = later.flat().find((i) => i.type === "service");
+    expect(service?.payload).toEqual({
+      name: "orders-api",
+      version: "2.3.1",
+      environment: "staging",
+    });
+    // The service item comes before the lines it applies to.
+    for (const post of later.filter((p) => p.some((i) => i.type === "log"))) {
+      expect(post.findIndex((i) => i.type === "service")).toBeLessThan(
+        post.findIndex((i) => i.type === "log"),
+      );
+    }
+  });
 });

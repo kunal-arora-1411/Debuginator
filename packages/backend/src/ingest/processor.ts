@@ -3,8 +3,10 @@ import {
   decodeEnvelopeItems,
   LogEntrySchema,
   RouteDeltaSchema,
+  ServiceContextSchema,
   type LogEntry,
   type RouteDelta,
+  type ServiceContext,
 } from "@bugbusterhq/types";
 import {
   addExemplarRef,
@@ -62,12 +64,24 @@ export async function processEnvelope(db: Db, rawBody: Buffer): Promise<ProcessR
   // insert failed after the folds landed, the 500 would make the sender retry the whole envelope
   // and every fold would be counted twice. Log inserts are idempotent (unique `logId`), so a
   // failure here followed by a retry is harmless.
+  // A line may leave out its service and take it from the last `service` item before it in this
+  // body (CAPABILITY_SERVICE_ITEMS): the description is then sent once per batch, not per line.
+  let service: ServiceContext | undefined;
   for (const item of items) {
+    if (item.type === "service") {
+      const parsed = ServiceContextSchema.safeParse(item.payload);
+      service = parsed.success ? parsed.data : undefined;
+      continue;
+    }
     if (item.type !== "log") continue;
     // Unlike folds/exemplars (which the SDK produces and this processor trusts), log lines are
     // stored as-is and later served back to users — so each one is validated against the schema
     // here. A malformed line is dropped; it must never poison the batch or the collection.
-    const parsed = LogEntrySchema.safeParse(item.payload);
+    const line =
+      item.payload.service === undefined && service !== undefined
+        ? { ...item.payload, service }
+        : item.payload;
+    const parsed = LogEntrySchema.safeParse(line);
     if (parsed.success) validLogs.push(parsed.data);
     else rejectedLogs++;
   }

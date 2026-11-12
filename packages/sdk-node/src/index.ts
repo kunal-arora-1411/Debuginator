@@ -10,7 +10,7 @@ import { FoldTable } from "./worker/fold.js";
 import { fingerprintOfError, processCapture } from "./worker/pipeline.js";
 import { StackCache } from "./worker/stack-cache.js";
 import { RouteTable, requestLogLine, type RequestRecord } from "./worker/routes.js";
-import { encodeLogLine } from "./worker/log.js";
+import { encodeLogLine, withService } from "./worker/log.js";
 import { buildEnvelope, encodeEnvelope } from "./worker/serialize.js";
 import { createLogApi, type LogApi } from "./logger.js";
 import { HttpTransport } from "./transport/http-transport.js";
@@ -110,8 +110,12 @@ export function init(rawConfig: unknown): BugBusterClient {
     version: config.release ?? "0.0.0",
     environment: config.environment,
   };
-  // Written into every log line; serialized once here rather than once per line.
+  // Serialized once here rather than once per line. A receiver that fills each line's service in
+  // from a `service` item gets it once per batch; any other gets it on every line (logBatch).
   const serviceJson = JSON.stringify(serviceContext);
+  const serviceLine = `${JSON.stringify({ type: "service", priority: 9, payload: serviceContext })}\n`;
+  // Lines are budgeted as if they carried the service, so a batch fits either way.
+  const serviceBytes = Buffer.byteLength(`,"service":${serviceJson}`, "utf8");
   /**
    * Log lines encoded and waiting to be sent, in write order, as finished NDJSON lines: sending a
    * batch is a join, nothing more. Capped at logBufferBytes of real encoded bytes; it fills only
@@ -164,12 +168,12 @@ export function init(rawConfig: unknown): BugBusterClient {
   function queueLogLine(raw: RawCapture): void {
     let line: string;
     try {
-      line = encodeLogLine(raw, serviceJson) + "\n";
+      line = encodeLogLine(raw) + "\n";
     } catch {
       counters.droppedBufferFull++; // a line that cannot be encoded (an invalid timestamp)
       return;
     }
-    if (!outbox.claim(line, Buffer.byteLength(line, "utf8"))) {
+    if (!outbox.claim(line, Buffer.byteLength(line, "utf8") + serviceBytes)) {
       counters.droppedBufferFull++;
       return;
     }
@@ -301,6 +305,17 @@ export function init(rawConfig: unknown): BugBusterClient {
     return flushing;
   }
 
+  /**
+   * Log lines as one body: after a `service` line for a receiver known to fill it in, otherwise
+   * each with its service put back — byte for byte the line it always was.
+   */
+  function logBatch(lines: string[]): Buffer {
+    const text = transport.fillsInService?.()
+      ? serviceLine + lines.join("")
+      : lines.map((line) => withService(line, serviceJson)).join("");
+    return Buffer.from(text, "utf8");
+  }
+
   let logSendQueued = false;
   /** Queues one logs-only flush, behind any flush already running; repeat calls meanwhile no-op. */
   function requestLogSend(): void {
@@ -328,7 +343,7 @@ export function init(rawConfig: unknown): BugBusterClient {
       if (Date.now() < retryAfterUntilMs) return;
       const lines = outbox.takeBytes(config.flushMaxBatchBytes);
       remaining -= lines.length;
-      if (!(await sendPayload(Buffer.from(lines.join(""), "utf8")))) {
+      if (!(await sendPayload(logBatch(lines)))) {
         dropWaitingLogs(lines.length);
         return;
       }
@@ -378,10 +393,7 @@ export function init(rawConfig: unknown): BugBusterClient {
         routes,
       }),
     );
-    const first =
-      firstLines.length > 0
-        ? Buffer.concat([head, Buffer.from(firstLines.join(""), "utf8")])
-        : head;
+    const first = firstLines.length > 0 ? Buffer.concat([head, logBatch(firstLines)]) : head;
     if (!(await sendPayload(first))) {
       // Every line this flush does not send is COUNTED rather than lost silently (§3.4); the
       // count is reported by the next flush that gets through.
@@ -430,6 +442,7 @@ export function init(rawConfig: unknown): BugBusterClient {
         flush(),
         new Promise<void>((resolve) => setTimeout(resolve, config.shutdownFlushTimeoutMs)),
       ]);
+      transport.close?.(); // a kept connection to the Agent ends; a later send would reopen it
     },
   };
 }

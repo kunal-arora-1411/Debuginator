@@ -58,8 +58,11 @@ export function buildLogEntry(raw: RawCapture, service: ServiceContext): LogEntr
  *
  * Keys are written in the order `JSON.stringify` would write `buildLogEntry`'s object, so a
  * receiver parses exactly the same item either way (test/unit/log-encode.test.ts checks this).
+ *
+ * Without `serviceJson`, the line leaves `service` out, for a receiver that takes it from a
+ * `service` item at the start of the batch; withService() puts it back for one that does not.
  */
-export function encodeLogLine(raw: RawCapture, serviceJson: string): string {
+export function encodeLogLine(raw: RawCapture, serviceJson?: string): string {
   const level = raw.level ?? "info";
   const fieldsJson = sanitizeFieldsJson(raw.fields);
   const trace = raw.context
@@ -73,6 +76,15 @@ export function encodeLogLine(raw: RawCapture, serviceJson: string): string {
     `"message":${JSON.stringify(redactString(raw.message ?? ""))}` +
     (fieldsJson !== undefined ? `,"fields":${fieldsJson}` : "") +
     (trace !== undefined ? `,"trace":${trace}` : "") +
-    `,"service":${serviceJson}}}`
+    (serviceJson !== undefined ? `,"service":${serviceJson}` : "") +
+    "}}"
   );
+}
+
+/**
+ * Puts `service` back into a line encodeLogLine wrote without it (newline-terminated): the result
+ * is exactly the line it would have written with it, `service` last.
+ */
+export function withService(line: string, serviceJson: string): string {
+  return `${line.slice(0, -3)},"service":${serviceJson}}}\n`;
 }

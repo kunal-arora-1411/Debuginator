@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { platform } from "node:process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { encodeEnvelope } from "@bugbusterhq/types";
+import { zstdDecompressSync } from "node:zlib";
+import { decodeEnvelopeItems, encodeEnvelope } from "@bugbusterhq/types";
 import type { Envelope } from "@bugbusterhq/types";
 import { UdsServer } from "../../src/uds-server.js";
 import { AgentHttpClient } from "../../src/http-client.js";
@@ -132,6 +133,147 @@ describe("UdsServer — stop() loses nothing it holds", () => {
     const started = Date.now();
     await server.stop();
     expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("UdsServer — one kept connection per SDK (protocol 2)", () => {
+  /** A stand-in for a current SDK: says hello, then writes batches without ending. */
+  async function currentSdk(socketPath: string) {
+    const socket = connect(socketPath);
+    socket.setEncoding("utf8");
+    const received: { type: string; payload: unknown }[] = [];
+    let partial = "";
+    socket.on("data", (chunk: string) => {
+      const parts = (partial + chunk).split("\n");
+      partial = parts.pop() ?? "";
+      for (const line of parts) received.push(JSON.parse(line));
+    });
+    await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+    socket.write(`${JSON.stringify({ type: "hello", payload: { protocol: 2 } })}\n`);
+    return { socket, received };
+  }
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  const agent = (extra: Partial<ConstructorParameters<typeof UdsServer>[0]> = {}) =>
+    new UdsServer({
+      socketPath: freshSocketPath(),
+      httpClient: new AgentHttpClient({ url: `http://127.0.0.1:${httpPort}/ingest`, apiKey: "k" }),
+      flushIntervalMs: 60_000,
+      ...extra,
+    });
+
+  it("answers the hello and reads batch after batch on the same connection", async () => {
+    const server = agent();
+    await server.start();
+    try {
+      const sdk = await currentSdk(server.socketPath);
+      await until(() => sdk.received.length > 0);
+      expect(sdk.received[0]).toEqual({ type: "hello", payload: { protocol: 2 } });
+      for (const fp of ["fp_a", "fp_b"]) sdk.socket.write(encodeEnvelope(foldEnvelope(fp, 1, [])));
+      await new Promise((r) => setTimeout(r, 50));
+      await server.flush(); // the connection is still open: nothing waited for it to end
+      expect(receivedBodies).toHaveLength(1);
+      sdk.socket.destroy();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("passes the backend's instructions down, but not its pause", async () => {
+    const directives = {
+      sample: { error: 1, log: 0.5, span: 1 },
+      suppress: ["fp_0123456789abcdef"],
+    };
+    httpServer.removeAllListeners("request");
+    httpServer.on("request", (req, res) => {
+      req.resume();
+      req.on("end", () => {
+        receivedBodies.push(Buffer.alloc(0));
+        res.setHeader("X-BB-Sample-Directive", JSON.stringify(directives.sample));
+        res.setHeader("X-BB-Suppress-Fingerprints", JSON.stringify(directives.suppress));
+        res.setHeader("X-BB-Retry-After", "30");
+        res.writeHead(202).end();
+      });
+    });
+    const server = agent();
+    await server.start();
+    try {
+      const sdk = await currentSdk(server.socketPath);
+      sdk.socket.write(encodeEnvelope(foldEnvelope("fp_a", 1, [])));
+      await new Promise((r) => setTimeout(r, 50));
+      await server.flush();
+      await until(() => sdk.received.some((l) => l.type === "directives"));
+      const sent = sdk.received.find((l) => l.type === "directives")!.payload as Record<
+        string,
+        unknown
+      >;
+      expect(sent.sample).toEqual(directives.sample);
+      expect(sent.suppressFingerprints).toEqual(directives.suppress);
+      expect(sent.retryAfterSeconds).toBeUndefined(); // the pause is the Agent's to honor
+
+      // A connection that arrives later is told at once, after its hello.
+      const late = await currentSdk(server.socketPath);
+      await until(() => late.received.some((l) => l.type === "directives"));
+      expect(late.received.map((l) => l.type)).toEqual(["hello", "directives"]);
+      sdk.socket.destroy();
+      late.socket.destroy();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("fills each connection's service back into the lines that leave it out", async () => {
+    const server = agent();
+    await server.start();
+    try {
+      const line = (message: string, service?: object) =>
+        `${JSON.stringify({
+          type: "log",
+          priority: 1,
+          payload: {
+            logId: `id-${message}`,
+            timestamp: new Date().toISOString(),
+            level: "info",
+            message,
+            ...(service ? { service } : {}),
+          },
+        })}\n`;
+      const serviceItem = (name: string) =>
+        `${JSON.stringify({ type: "service", priority: 9, payload: { name, version: "1", environment: "prod" } })}\n`;
+
+      const orders = await currentSdk(server.socketPath);
+      const billing = await currentSdk(server.socketPath);
+      const stray = await currentSdk(server.socketPath);
+      orders.socket.write(serviceItem("orders") + line("o1") + line("o2"));
+      billing.socket.write(serviceItem("billing") + line("b1"));
+      stray.socket.write(line("no service anywhere")); // nothing to take it from
+      await new Promise((r) => setTimeout(r, 100));
+      await server.flush();
+
+      const items = decodeEnvelopeItems(zstdDecompressSync(receivedBodies[0]!));
+      const serviceOf = Object.fromEntries(
+        items
+          .filter((i) => i.type === "log")
+          .map((i) => [i.payload.message, i.payload.service?.name]),
+      );
+      expect(serviceOf).toEqual({ o1: "orders", o2: "orders", b1: "billing" });
+      for (const sdk of [orders, billing, stray]) sdk.socket.destroy();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("stop() ends kept connections, and still sends what they wrote", async () => {
+    const server = agent();
+    await server.start();
+    const sdk = await currentSdk(server.socketPath);
+    sdk.socket.write(encodeEnvelope(foldEnvelope("fp_a", 1, [])));
+    await new Promise((r) => setTimeout(r, 50));
+    const closed = new Promise((resolve) => sdk.socket.once("close", resolve));
+    await server.stop();
+    await closed; // the SDK's connection was ended by the Agent, not left hanging
+    expect(receivedBodies).toHaveLength(1);
   });
 });
 

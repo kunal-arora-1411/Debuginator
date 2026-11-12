@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BugBusterEventSchema } from "./event.js";
+import { BugBusterEventSchema, ServiceContextSchema } from "./event.js";
 import { FoldDeltaSchema } from "./issue.js";
 import { LogEntrySchema } from "./log.js";
 import { RouteDeltaSchema } from "./route.js";
@@ -50,7 +50,16 @@ export const EnvelopeItemSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("meta"), priority: PrioritySchema, payload: DropCountersSchema }),
   // A raw, un-folded log line (see log.ts). Priority follows the shed ladder above: debug 0,
   // info 1, warn/error 3 — so under pressure the edge sheds chatter before anything that matters.
-  z.object({ type: z.literal("log"), priority: PrioritySchema, payload: LogEntrySchema }),
+  // `service` may be left out of a line when a `service` item comes before it in the same body
+  // (receivers that advertise CAPABILITY_SERVICE_ITEMS fill it in, headers.ts).
+  z.object({
+    type: z.literal("log"),
+    priority: PrioritySchema,
+    payload: LogEntrySchema.partial({ service: true }),
+  }),
+  // The service the log lines after it come from, up to the next `service` item: sent once per
+  // batch instead of on every line. Never shed (priority 9): lines without it cannot be stored.
+  z.object({ type: z.literal("service"), priority: PrioritySchema, payload: ServiceContextSchema }),
   // Request logs, grouped per route per window (see route.ts): counts and a latency histogram.
   // Priority 3, like a fold: aggregate counts, sheddable only under real pressure.
   z.object({ type: z.literal("route"), priority: PrioritySchema, payload: RouteDeltaSchema }),

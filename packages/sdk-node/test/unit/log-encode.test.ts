@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ServiceContext } from "@bugbusterhq/types";
-import { buildLogEntry, encodeLogLine } from "../../src/worker/log.js";
+import { buildLogEntry, encodeLogLine, withService } from "../../src/worker/log.js";
 import { priorityForLog } from "../../src/worker/serialize.js";
 import { redactString } from "../../src/worker/redact.js";
 import { REDACTED_VALUE, sanitizeFields } from "../../src/worker/sanitize-fields.js";
@@ -109,6 +109,13 @@ describe("encodeLogLine", () => {
     const line = encodeLogLine(raw, SERVICE_JSON);
     const logId = (JSON.parse(line) as { payload: { logId: string } }).payload.logId;
     expect(line).toBe(oldLine(raw, logId));
+  });
+
+  it.each(CASES)("leaves service out, and withService puts it back exactly: %s", (_name, raw) => {
+    const without = encodeLogLine(raw) + "\n";
+    expect(JSON.parse(without).payload.service).toBeUndefined();
+    const logId = (JSON.parse(without) as { payload: { logId: string } }).payload.logId;
+    expect(withService(without, SERVICE_JSON)).toBe(oldLine(raw, logId) + "\n");
   });
 
   it("gives every line its own, increasing id", () => {

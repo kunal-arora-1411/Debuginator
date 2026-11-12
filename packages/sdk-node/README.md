@@ -175,12 +175,17 @@ used only when no Agent is found, which is correct for two cases:
 1. The documented fallback for browser/mobile/serverless SDKs, where no host-local Agent can run.
 2. A dev/test convenience before an Agent is deployed on a given host.
 
-**Known v1 gap:** the SDK↔Agent protocol is one-way — the SDK writes a batch and the Agent closes
-the connection once received, with no response channel. `UdsTransport.send()` always resolves with
-`directives: undefined`, so an SDK running behind an Agent does not yet obey backend sampling/
-suppression directives the way direct mode does. See `src/transport/uds-transport.ts`'s doc
-comment for what a real fix needs (the Agent pushing directives down, or the SDK pulling them on
-its next connection) — not built speculatively, flagged instead.
+**The connection to the Agent** is kept open (`packages/types/src/agent-protocol.ts`): the SDK says
+hello, and once the Agent answers, every batch is written on the same connection, and the Agent
+passes the backend's sampling and suppression instructions back on it — so an SDK behind an Agent
+obeys them as one in direct mode does. (Not the backend's pause, which is the Agent's to honor.) An
+older Agent never answers the hello; the SDK then writes each batch on a connection of its own, as
+before, and an older SDK works with a current Agent unchanged.
+
+**The service description** (`project`, `release`, `environment`) is sent once per batch, as a
+`service` item before the log lines, once the receiver has said it fills it in: a current Agent
+(after its hello) or a backend whose ingest responses carry `X-BB-Capabilities: service-items`.
+Until then — and always with older ones — every line carries its own, exactly as before.
 
 ## Known v1 simplifications
 
