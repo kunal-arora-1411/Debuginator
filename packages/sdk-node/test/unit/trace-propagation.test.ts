@@ -196,3 +196,21 @@ describe("instrumentFetch", () => {
     expect(globalThis.fetch).toBe(stub);
   });
 });
+
+describe("new trace and span ids", () => {
+  it("are W3C-shaped, never all zeros, and do not repeat across many pool refills", async () => {
+    const { newTraceId, newSpanId } = await import("../../src/trace-propagation.js");
+    const seen = new Set<string>();
+    for (let i = 0; i < 20_000; i++) {
+      const traceId = newTraceId();
+      const spanId = newSpanId();
+      expect(traceId).toMatch(/^[0-9a-f]{32}$/);
+      expect(spanId).toMatch(/^[0-9a-f]{16}$/);
+      expect(traceId).not.toMatch(/^0+$/);
+      expect(spanId).not.toMatch(/^0+$/);
+      seen.add(traceId);
+      seen.add(spanId);
+    }
+    expect(seen.size).toBe(40_000);
+  });
+});
