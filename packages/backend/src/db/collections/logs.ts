@@ -11,6 +11,7 @@ import {
   type LogEntry,
   type LogLevel,
 } from "@bugbusterhq/types";
+import { ensureTtlIndex } from "../retention.js";
 
 /**
  * The `logs` collection — one document per application log line, never folded (the opposite of
@@ -39,8 +40,6 @@ export interface LogDocument {
 }
 
 const DUPLICATE_KEY_ERROR_CODE = 11000;
-const TTL_INDEX_NAME = "receivedAt_ttl";
-const SECONDS_PER_DAY = 24 * 60 * 60;
 
 /** A client clock this far ahead of ours is treated as wrong; the line is stamped with our time. */
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -110,30 +109,9 @@ async function createLogsCollectionCompressed(db: Db): Promise<void> {
   }
 }
 
+/** The org's log retention, applied to `logs` (see db/retention.ts). */
 export async function ensureRetentionIndex(db: Db, retentionDays: number): Promise<void> {
-  const logs = logsCollection(db);
-  const existing = (await logs.listIndexes().toArray()).find((i) => i.name === TTL_INDEX_NAME);
-
-  if (retentionDays <= 0) {
-    // 0 = keep forever. If a TTL index exists from an earlier, stricter setting, remove it —
-    // otherwise "disabled" would silently keep deleting data.
-    if (existing) await logs.dropIndex(TTL_INDEX_NAME);
-    return;
-  }
-
-  const expireAfterSeconds = retentionDays * SECONDS_PER_DAY;
-  if (!existing) {
-    await logs.createIndex({ receivedAt: 1 }, { name: TTL_INDEX_NAME, expireAfterSeconds });
-    return;
-  }
-  // Changing the retention setting must take effect on existing data without a manual migration.
-  // createIndex would throw on an option conflict; collMod updates the TTL in place.
-  if (existing.expireAfterSeconds !== expireAfterSeconds) {
-    await db.command({
-      collMod: "logs",
-      index: { name: TTL_INDEX_NAME, expireAfterSeconds },
-    });
-  }
+  await ensureTtlIndex(db, "logs", retentionDays);
 }
 
 /**
