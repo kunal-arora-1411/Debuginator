@@ -53,47 +53,55 @@ this request rate; CPU per request by about ±5 µs, more in single outlier runs
 ## What it found
 
 Medians of 5 runs; brackets give the lowest and highest run. Between full runs, the same setup's
-median moves by up to about 10 µs, and the machine itself can change speed: in the latest run the
-service took about 30 µs of CPU per request with no telemetry, where earlier runs on the same
-laptop measured about 60 µs. So compare setups within one run, not across runs.
+median moves by up to about 10 µs, and the machine itself changes speed: on this laptop the
+service has taken anywhere from about 30 to about 50 µs of CPU per request with no telemetry, from
+one full run to the next (48 µs in the latest). Every number below scales with it, so compare
+setups within one run, not across runs.
 
 ### App CPU added per request, over the same service with no telemetry (latest run)
 
 | | No request fails | 1 in 10 fails | Every request fails |
 |---|---:|---:|---:|
-| BugBuster, errors only, direct | −1 [−1..+9] | +3 [+1..+4] | +18 [+11..+36] |
-| BugBuster, errors only, via Agent | +1 [0..+6] | +2 [+1..+3] | +20 [+14..+25] |
-| BugBuster + a log line per request, direct | +17 [+12..+23] | +18 [+16..+20] | +36 [+29..+53] |
-| BugBuster + a log line per request, via Agent | +9 [+7..+11] | +12 [+11..+15] | +29 [+24..+77] |
-| **BugBuster + request logs grouped, direct** | **+1** [−1..+18] | +15 [+13..+17] | +37 [+32..+55] |
-| **BugBuster + request logs grouped, via Agent** | **+1** [+1..+4] | **+9** [+6..+10] | +37 [+25..+42] |
-| OpenTelemetry, a span per request | +14 [+11..+18] | +21 [+18..+30] | +76 [+67..+91] |
+| BugBuster, errors only, direct | 0 [−2..+5] | +12 [+7..+15] | +27 [+23..+34] |
+| BugBuster, errors only, via Agent | +2 [−1..+6] | +9 [+6..+11] | +26 [+23..+32] |
+| BugBuster + a log line per request, direct | +25 [+22..+25] | +36 [+30..+54] | +58 [+49..+61] |
+| BugBuster + a log line per request, via Agent | +13 [+11..+14] | +22 [+19..+25] | +47 [+40..+60] |
+| **BugBuster + request logs grouped, direct** | **0** [−3..+2] | +28 [+25..+46] | +50 [+47..+63] |
+| **BugBuster + request logs grouped, via Agent** | **+5** [+2..+7] | **+23** [+20..+26] | +50 [+41..+53] |
+| OpenTelemetry, a span per request | +29 [+21..+43] | +41 [+29..+49] | +101 [+93..+106] |
 
 | 22,000 requests, none failing | Sent | Records | Peak memory | Longest event-loop pause |
 |---|---:|---:|---:|---:|
-| BugBuster, errors only | — | 0 | 76 MB | 2–3 ms |
-| BugBuster + request logs grouped, via Agent | 0.7 KB | 5 | 76 MB | 3 ms |
-| BugBuster + request logs grouped, direct | 2.2 KB | 5 | 76 MB | 8 ms |
-| BugBuster + a log line per request, via Agent | 1.0 MB | 22,000 | 101 MB | 4 ms |
-| BugBuster + a log line per request, direct | 8.3 MB | 22,000 | 116 MB | 4 ms |
-| OpenTelemetry | 6.3 MB | 22,000 | 101 MB | 9 ms |
-| _No telemetry_ | — | — | _71 MB_ | _2 ms_ |
+| BugBuster, errors only | — | 0 | 77 MB | 7 ms |
+| BugBuster + request logs grouped, via Agent | 0.8 KB | 5 | 76 MB | 12 ms |
+| BugBuster + request logs grouped, direct | 2.3 KB | 5 | 77 MB | 12 ms |
+| BugBuster + a log line per request, via Agent | 1.0 MB | 22,000 | 101 MB | 8 ms |
+| BugBuster + a log line per request, direct | 6.9 MB | 22,000 | 116 MB | 9 ms |
+| OpenTelemetry | 6.3 MB | 22,000 | 101 MB | 22 ms |
+| _No telemetry_ | — | — | _71 MB_ | _8 ms_ |
 
 Every error was counted, and every request either delivered as a line or counted in its route,
 in every run: 22,000 of 22,000.
 
 - **Grouped request logs cost about what errors-only does.** With no request failing, all 22,000
-  requests are counted in 5 records (one route's totals, and 4 example lines) for about 1 µs per
-  request, against 9–17 µs for a line per request and 14 µs for OpenTelemetry's span per request.
+  requests are counted in 5 records (one route's totals, and 4 example lines), against 13–25 µs per
+  request for a line per request and 29 µs for OpenTelemetry's span per request.
 - **Failures still cost a line each.** Grouping keeps the full line of every failed request, so
   with 1 in 10 failing it sends 2,204 lines (the 2,200 failures and 4 examples), and with every
-  request failing it costs the same as a line per request. Those lines repeat what the folded
+  request failing it costs about as much as a line per request. Those lines repeat what the folded
   error already records (its count and up to 6 complete examples); see the fixes below.
-- **In an outage, every BugBuster setup costs under half of OpenTelemetry,** whose spans each carry
-  the exception: 31 MB sent against 1 MB (via the Agent).
-- **Direct mode costs more than via the Agent whenever many lines are sent** (+15 against +9 µs at
-  1 in 10 failing): it sends them uncompressed over HTTP, where the Agent compresses them about 8
-  to 1 on its own CPU.
+- **In an outage, every BugBuster setup costs about half of OpenTelemetry or less,** whose spans
+  each carry the exception: 31 MB sent against 1 MB (via the Agent).
+- **Direct mode costs more than via the Agent whenever many lines are sent:** it sends them over
+  HTTP uncompressed, where the Agent compresses them about 7 to 1 on its own CPU.
+- **The service description now goes once per batch** to a receiver that fills it in (a current
+  backend or Agent): a line per request sends 6.9 MB direct, where it sent 8.3 MB with the service
+  on every line — 17% less. Via the Agent the bytes do not change; it already compressed the
+  repetition away.
+- **One kept connection to the Agent** replaced a connection per batch. Its saving in app CPU is
+  within this benchmark's noise (a batch is 512 KB, so connecting was a tiny share of it); what it
+  adds is a way back: the Agent now passes the backend's sampling and suppression instructions to
+  the app.
 
 ### Before and after: request logs sent as they come (earlier runs)
 
@@ -131,21 +139,21 @@ From [stages.md](stages.md) (latest run), one failing request, one error repeate
 | Step | BugBuster | OpenTelemetry |
 |---|---:|---:|
 | Per request: ids and request context (BugBuster) / start a span with attributes, make it active (OTel) | 0.5 µs | 3.4 µs |
-| Report the error: `captureException` / `recordException` + status | 0.4 µs | 7.4 µs (stack included) |
-| Turn the stack into text (V8) | 6.0 µs | (in the row above) |
+| Report the error: `captureException` / `recordException` + status | 0.4 µs | 7.7 µs (stack included) |
+| Turn the stack into text (V8) | 6.1 µs | (in the row above) |
 | Group it (cache lookup, count) / end the span into the queue | 1.4 µs | 0.4 µs |
-| Encode for sending: once per batch (BugBuster) / every span (OTel, 1.3 KB of protobuf each) | ~0 µs | 10.9 µs |
-| Send: once per batch / batches of 512 spans | ~0 µs | 2.3 µs |
+| Encode for sending: once per batch (BugBuster) / every span (OTel, 1.3 KB of protobuf each) | ~0 µs | 11.3 µs |
+| Send: once per batch / batches of 512 spans | ~0 µs | 1.0 µs |
 | **Total** | **~8 µs** | **~24 µs** |
 
 One request log line, when lines are not grouped:
 
 | Step | Where | Per line |
 |---|---|---:|
-| Write the line and capture it | app, request | 1.0 µs |
-| Encode it once: sanitize fields, redact, id, timestamp, size | app, fold pass | 3.5 µs |
+| Write the line and capture it | app, request | 1.4 µs |
+| Encode it once: sanitize fields, redact, id, timestamp, size | app, fold pass | 3.6 µs |
 | Join a batch | app, send | 0.5 µs |
-| Send (direct, HTTP) | app, send | 0.8 µs |
+| Send (direct, HTTP) | app, send | 0.9 µs |
 
 Grouped, a request that does not fail costs a map lookup and a few increments in its route's
 totals. The middleware's trace and span ids now come from a pre-filled random pool (0.5 µs for
@@ -166,21 +174,19 @@ full lines for the requests worth reading, but no per-request trace of successfu
    outage costs as much as a line per request. Keeping the first few failure lines per route per
    window, and counting the rest (the folded error already has the count and complete examples),
    would bring an outage down to the errors-only cost.
-2. **Smaller lines:** every line still repeats the service description (about 70 of its ~400
-   bytes), and direct mode sends them uncompressed. Sending the service once per batch needs a
-   wire-format change on the Agent and the backend.
+2. **Compress in direct mode.** Lines go to the backend uncompressed when there is no Agent; the
+   Agent's zstd shrinks them about 7 to 1. It would cost the app the compression CPU instead.
 3. **The stack cache misses with thousands of distinct errors.** With 5,000 kinds of error, a
    lookup costs far more than a hit: the cache's 4 MB holds about 2,000 stacks of this size. An
    LRU order and smaller keys would keep more of them.
 4. **The flush with thousands of issues** builds 10,000 example events and encodes 15 MB in one
    go; the Agent then re-encodes it. Doing it in slices removes the pause.
-5. **One socket connection per batch.** Agent mode opens a new connection for every batch; a
-   persistent one would make small, frequent sends cheap, and give the Agent a way to pass the
-   backend's sampling instructions back to the SDK.
 
 Fixed since the first runs: log lines held for the 5-second flush (now sent as they come),
-trace ids from `crypto.randomBytes` on every request (now from a random pool), and the Agent
-dropping what it held when stopped (it now sends it first).
+trace ids from `crypto.randomBytes` on every request (now from a random pool), the Agent dropping
+what it held when stopped (it now sends it first), a connection per batch to the Agent (now one
+kept connection, which also carries the backend's instructions back), and the service description
+on every line (now once per batch, to receivers that fill it in).
 
 The first `fetch` a process makes costs about 39 ms of CPU (Node loads its HTTP client), later ones
 about 3 ms: that is most of BugBuster's direct-mode *Final flush* when it sends little.

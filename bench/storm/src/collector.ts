@@ -83,7 +83,8 @@ export class Collector {
 
         if (req.url?.startsWith("/ingest")) {
           this.countBugBuster(raw);
-          res.writeHead(202).end();
+          // As a current backend does: SDKs may then send the service once per batch.
+          res.writeHead(202, { "X-BB-Capabilities": "service-items" }).end();
         } else if (req.url?.startsWith("/v1/traces")) {
           if (String(req.headers["content-type"]).includes("json")) this.countOtlpJson(raw);
           res.writeHead(200, { "content-type": String(req.headers["content-type"]) }).end();
