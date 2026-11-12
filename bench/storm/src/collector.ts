@@ -23,9 +23,14 @@ export interface CollectorStats {
   exemplarsStored: number;
   /** Errors the received fold records account for (the sum of their counts). */
   eventsAccounted: number;
-  /** Errors the SDK reported dropping (its drop counters: buffer full + sampled out + quota). */
+  /**
+   * Errors and log lines the SDK reported dropping (its drop counters: buffer full + sampled out +
+   * quota). The counters do not say which of the two a drop was.
+   */
   bugbusterDropped: number;
   fingerprints: Set<string>;
+  /** Log lines received (each is its own record: logs are never folded). */
+  logs: number;
   // OpenTelemetry (counted only for OTLP/JSON; protobuf bodies are measured, not decoded)
   spans: number;
 }
@@ -44,6 +49,7 @@ function emptyStats(): CollectorStats {
     eventsAccounted: 0,
     bugbusterDropped: 0,
     fingerprints: new Set(),
+    logs: 0,
     spans: 0,
   };
 }
@@ -97,6 +103,8 @@ export class Collector {
           this.exemplarsPerIssue.set(fp, kept + 1);
           this.stats.exemplarsStored++;
         }
+      } else if (item.type === "log") {
+        this.stats.logs++;
       } else if (item.type === "meta") {
         const m = item.payload;
         this.stats.bugbusterDropped += m.droppedBufferFull + m.droppedQuota + m.sampledOut;

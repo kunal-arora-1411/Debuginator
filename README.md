@@ -849,6 +849,8 @@ Why it's built this way — read before changing the core:
 - [`bench/storm`](bench/storm) — the error-storm benchmark against OpenTelemetry: method,
   fairness notes, and the latest results. To run it and check its numbers on your own machine:
   [`TESTING.md`](TESTING.md).
+- [`bench/overhead`](bench/overhead) — the same service with no telemetry, with BugBuster and
+  with OpenTelemetry: what each adds per request, and where that time goes, step by step.
 - [`docs/api.md`](docs/api.md) · [`docs/schema.md`](docs/schema.md) — the Query API and the
   MongoDB schema.
 

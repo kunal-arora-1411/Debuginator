@@ -15,6 +15,8 @@
     "test:integration": "pnpm -r run test:integration",
     "bench": "pnpm -r run bench",
     "bench:storm": "pnpm --filter @bugbusterhq/bench-storm run storm --",
+    "bench:overhead": "pnpm --filter @bugbusterhq/bench-overhead run overhead --",
+    "bench:stages": "pnpm --filter @bugbusterhq/bench-overhead run stages --",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
