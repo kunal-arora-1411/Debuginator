@@ -9,6 +9,7 @@ import type { RawCapture } from "./raw-capture.js";
 import { FoldTable } from "./worker/fold.js";
 import { fingerprintOfError, processCapture } from "./worker/pipeline.js";
 import { StackCache } from "./worker/stack-cache.js";
+import { RouteTable, requestLogLine, type RequestRecord } from "./worker/routes.js";
 import { encodeLogLine } from "./worker/log.js";
 import { buildEnvelope, encodeEnvelope } from "./worker/serialize.js";
 import { createLogApi, type LogApi } from "./logger.js";
@@ -43,6 +44,7 @@ export {
 } from "./integrations/express.js";
 export { createLogApi, type LogApi, type LogFields } from "./logger.js";
 export { createLogStream, type LogStreamOptions } from "./integrations/log-stream.js";
+export type { RequestRecord } from "./worker/routes.js";
 
 /**
  * The longest one fold pass holds the event loop. Errors are folded a slice at a time as they
@@ -75,6 +77,11 @@ export interface BugBusterClient extends CaptureEngine {
    * header carries (docs/architecture/root-cause-graph.md). Undefined if it can't be computed.
    */
   fingerprintOf(error: Error): string | undefined;
+  /**
+   * Counts one finished request in its route's totals (request logs grouped per route — the
+   * Express integration calls it when `logRequests: { group: true }`). Never throws.
+   */
+  recordRequest(record: RequestRecord): void;
   /** Forces an immediate flush of everything currently held, bounded by shutdownFlushTimeoutMs. */
   shutdown(): Promise<void>;
 }
@@ -111,6 +118,8 @@ export function init(rawConfig: unknown): BugBusterClient {
    * if lines arrive faster than they can be sent (a slow or unreachable backend).
    */
   const outbox = new RingBuffer<string>(config.logBufferBytes);
+  // Request logs grouped per route, when the Express integration is asked to group them.
+  const routeTable = new RouteTable();
 
   // Dual-mode requirement (ingest-pipeline.md §6.3): prefer the Agent whenever one is actually
   // running on this host — that's the required v1 path for backend services. HttpTransport is
@@ -167,6 +176,27 @@ export function init(rawConfig: unknown): BugBusterClient {
     // A full batch goes now, not at the next timer: on a busy service lines leave every few
     // milliseconds, in batches of flushMaxBatchBytes.
     if (outbox.usedBytes >= config.flushMaxBatchBytes) requestLogSend();
+  }
+
+  /**
+   * One of a route's example requests, as its log line: written when the window ends, but with the
+   * request's own time and trace, and subject to the same level filter and sampling as any line.
+   */
+  function queueRequestLine(record: RequestRecord, kept: Parameters<typeof requestLogLine>[1]) {
+    const { level, message, fields } = requestLogLine(record, kept);
+    if (!engine.isLogLevelEnabled(level)) return;
+    if (!sampler.keep("log")) {
+      counters.sampledOut++;
+      return;
+    }
+    queueLogLine({
+      kind: "log",
+      level,
+      message,
+      fields,
+      context: record.context,
+      timestampMs: record.timestampMs,
+    });
   }
 
   const waiting = (): number => ring.length + logRing.length;
@@ -322,7 +352,13 @@ export function init(rawConfig: unknown): BugBusterClient {
     const newFingerprintsThisFlush = newFingerprintsThisWindow;
     newFingerprintsThisWindow = new Set();
     const { deltas, exemplars } = foldTable.drain();
-    if (deltas.length === 0 && outbox.length === 0) return;
+
+    // The window's grouped request logs: each route's totals go with the error path; its example
+    // requests become log lines like any other, queued now so they ride in this flush.
+    const { deltas: routes, examples } = routeTable.drain(serviceContext);
+    for (const { record, kept } of examples) queueRequestLine(record, kept);
+
+    if (deltas.length === 0 && routes.length === 0 && outbox.length === 0) return;
 
     // One flush can serialize to more than the backend's request-size limit; a single oversize
     // POST is rejected whole (413), losing everything in it — errors included. So the error path
@@ -339,6 +375,7 @@ export function init(rawConfig: unknown): BugBusterClient {
         sdkVersion: SDK_VERSION,
         newFingerprints: newFingerprintsThisFlush,
         isSuppressed: (fp) => suppression.isSuppressed(fp),
+        routes,
       }),
     );
     const first =
@@ -371,6 +408,13 @@ export function init(rawConfig: unknown): BugBusterClient {
   return {
     ...engine,
     log: createLogApi(engine.captureLog),
+    recordRequest(record) {
+      try {
+        routeTable.record(record);
+      } catch {
+        // Never throw into the host app's request handling (ingest-pipeline.md §3.1 rule 1).
+      }
+    },
     fingerprintOf(error) {
       try {
         return fingerprintOfError(error, serviceContext.name, fingerprintCache, stackCache);

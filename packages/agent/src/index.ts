@@ -9,6 +9,7 @@ export { AgentHttpClient, AgentHttpClientError } from "./http-client.js";
 export { DiskSpool } from "./spool.js";
 export { UdsServer } from "./uds-server.js";
 export { mergeFoldDeltas } from "./merge-fold-deltas.js";
+export { mergeRouteDeltas } from "./merge-route-deltas.js";
 export {
   buildOutgoingEnvelope,
   mergeDropCounters,

@@ -454,6 +454,8 @@ import { bugbuster } from "./bugbuster.js";
 
 const bb = createExpressIntegration(bugbuster, {
   logRequests: { ignorePaths: ["/healthz"] },  // optional: one access-log line per request
+  // logRequests: { group: true },  // or: per-route counts and latency, full lines only for
+  //                                 // failed, slow and a few example requests (Routes view)
 });
 
 const app = express();

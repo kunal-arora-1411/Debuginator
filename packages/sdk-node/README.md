@@ -81,6 +81,33 @@ requestId }` — 2xx/3xx at `info`, 4xx `warn`, 5xx `error`; **query strings are
 `instrumentConsole({ logs: true })` is in addition to (not instead of) the existing exception capture
 from `console.error` / `console.warn`, and always still calls the original console method.
 
+#### Grouping request logs
+
+A line for every request is the costliest thing the SDK does on a busy service. `group: true`
+groups them instead, the way errors are folded:
+
+```ts
+createExpressIntegration(client, {
+  logRequests: { group: true, slowMs: 1000, ignorePaths: ["/healthz"] },
+});
+```
+
+Per route (the template, `/orders/:id`, never the raw path) and per 5-second window, the SDK sends a
+request count, the status codes and a latency histogram — the dashboard's Routes view shows
+requests, error rate and p50 / p95 / p99 from them. Full lines are still sent for the requests worth
+reading, each marked with why in `fields.kept`:
+
+| `kept` | Which requests |
+|---|---|
+| `error` | Every request that failed: a 5xx, or one that reported an error. |
+| `slow` | Every request that took at least `slowMs` (default 1000 ms). |
+| `slowest`, `first`, `last` | Each route's 3 slowest, first and last other requests of the window. |
+
+Counting a request costs a map lookup and a few increments, against encoding and sending a ~400-byte
+line. Requests no route matched are counted under `<unmatched>`; past 1,000 distinct routes in one
+window, new ones are counted together under `<other>`. Example lines obey `minLogLevel` and
+sampling like any line. Off by default: without `group`, `logRequests` writes a line per request.
+
 ### Already using pino or winston?
 
 ```ts

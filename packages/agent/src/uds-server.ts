@@ -7,9 +7,11 @@ import type {
   EnvelopeItem,
   FoldDelta,
   Priority,
+  RouteDelta,
 } from "@bugbusterhq/types";
 import { decodeEnvelopeItems, encodeEnvelope, splitIntoBatches } from "@bugbusterhq/types";
 import { mergeFoldDeltas } from "./merge-fold-deltas.js";
+import { mergeRouteDeltas } from "./merge-route-deltas.js";
 import {
   buildOutgoingEnvelope,
   type PrioritizedExemplar,
@@ -73,6 +75,7 @@ export class UdsServer {
   private pendingFolds: { priority: Priority; payload: FoldDelta }[] = [];
   private pendingExemplars: PrioritizedExemplar[] = [];
   private pendingMeta: DropCounters[] = [];
+  private pendingRoutes: RouteDelta[] = [];
   private pendingLogs: PrioritizedLog[] = [];
   private pendingLogBytes = 0;
   private droppedLogs = 0;
@@ -107,6 +110,8 @@ export class UdsServer {
         this.acceptLog({ priority: item.priority, payload: item.payload });
       } else if (item.type === "meta") {
         this.pendingMeta.push(item.payload);
+      } else if (item.type === "route") {
+        this.pendingRoutes.push(item.payload);
       }
     }
   }
@@ -187,6 +192,7 @@ export class UdsServer {
 
     if (
       this.pendingFolds.length === 0 &&
+      this.pendingRoutes.length === 0 &&
       this.pendingExemplars.length === 0 &&
       this.pendingLogs.length === 0 &&
       this.droppedLogs === 0
@@ -233,6 +239,7 @@ export class UdsServer {
           meta,
           agentVersion: AGENT_VERSION,
           logs: firstLogs,
+          routes: mergeRouteDeltas(this.pendingRoutes),
         }),
       ),
       ...remainingLogBatches.map((batch) =>
@@ -252,6 +259,7 @@ export class UdsServer {
     this.pendingFolds = [];
     this.pendingExemplars = [];
     this.pendingMeta = [];
+    this.pendingRoutes = [];
     this.pendingLogs = [];
     this.pendingLogBytes = 0;
     this.droppedLogs = 0;
