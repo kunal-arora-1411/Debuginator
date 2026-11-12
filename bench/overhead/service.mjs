@@ -9,7 +9,8 @@
  * mode:      none | otel | bugbuster | bugbuster-agent, each BugBuster mode optionally with
  *            "-logs" (a log line per request, `logRequests: true`) and "-keepall" (a log buffer
  *            big enough to keep every line): bugbuster-logs, bugbuster-agent-logs,
- *            bugbuster-logs-keepall
+ *            bugbuster-logs-keepall; or "-grouped" (request logs grouped per route,
+ *            `logRequests: { group: true }`): bugbuster-grouped, bugbuster-agent-grouped
  * failEvery: 0 = no request fails, 10 = every 10th fails, 1 = every request fails
  * kinds:     how many different errors the failures are spread over
  *
@@ -42,7 +43,9 @@ if (mode.startsWith("bugbuster")) {
   });
   // The same middleware an Express app mounts: trace context per request, a recorded error for
   // any 5xx nothing else reported, and with -logs an access-log line for every request.
-  bb = sdk.createExpressIntegration(client, { logRequests: mode.includes("logs") });
+  bb = sdk.createExpressIntegration(client, {
+    logRequests: mode.includes("grouped") ? { group: true } : mode.includes("logs"),
+  });
 }
 if (mode === "otel") otel = await setUpOpenTelemetry();
 
@@ -198,6 +201,8 @@ function control(req, res) {
 
 const server = http.createServer((req, res) => {
   if (req.url?.startsWith("/__")) return control(req, res);
+  // What Express sets once a route matches: the template grouped request logs are counted under.
+  req.route = { path: "/orders/:id" };
   if (bb) bb.requestHandler(req, res, () => handleOrder(req, res));
   else if (otel) otel.handle(req, res, () => handleOrder(req, res));
   else handleOrder(req, res);

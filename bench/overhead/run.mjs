@@ -32,6 +32,8 @@ const MODE_LABELS = {
   "bugbuster-logs": "BugBuster + request logs, direct",
   "bugbuster-agent-logs": "BugBuster + request logs, via Agent",
   "bugbuster-logs-keepall": "BugBuster + request logs, buffer sized to keep all",
+  "bugbuster-grouped": "BugBuster + request logs grouped, direct",
+  "bugbuster-agent-grouped": "BugBuster + request logs grouped, via Agent",
   otel: "OpenTelemetry (OTLP/protobuf)",
 };
 
@@ -50,8 +52,8 @@ const RUNS = Number(args.runs ?? 5);
 const scenarios = (args.scenarios ?? "clean,some,storm").split(",");
 const defaultModes =
   platform() === "win32"
-    ? "none,bugbuster,bugbuster-logs,bugbuster-logs-keepall,otel"
-    : "none,bugbuster,bugbuster-agent,bugbuster-logs,bugbuster-agent-logs,bugbuster-logs-keepall,otel";
+    ? "none,bugbuster,bugbuster-logs,bugbuster-grouped,otel"
+    : "none,bugbuster,bugbuster-agent,bugbuster-logs,bugbuster-agent-logs,bugbuster-grouped,bugbuster-agent-grouped,otel";
 const modes = (args.modes ?? defaultModes).split(",");
 
 // --- Processes ---------------------------------------------------------------------------------
@@ -147,6 +149,7 @@ async function runOnce(mode, scenario, collector) {
   const socket = join(dir, "agent.sock");
   const agentProc = mode.includes("agent") ? await startAgent(collector.url, socket) : undefined;
   const logsMode = mode.includes("logs");
+  const groupedMode = mode.includes("grouped");
   const { child, port } = await startService(mode, collector.url, socket, scenario);
   try {
     // Warm-up: JIT, sockets, the SDK's caches. Its errors are reported too (at shutdown).
@@ -165,10 +168,16 @@ async function runOnce(mode, scenario, collector) {
     // The Agent forwards on its own 5-second timer; wait until it has.
     const expected = warmup.failed + result.failed;
     const expectedLogs = logsMode ? 2_000 + REQUESTS : 0;
+    // Grouped: every request is counted in a route record; only a few become full lines.
+    const expectedRouted = groupedMode ? 2_000 + REQUESTS : 0;
+    // ...and every failed request keeps its full line, so at least that many lines arrive.
+    const expectedKept = groupedMode ? expected : 0;
     let net = await collector.take();
     const sum = (key) => early[key] + net[key];
     const settled = () =>
-      sum("eventsAccounted") >= expected && sum("logs") + sum("bugbusterDropped") >= expectedLogs;
+      sum("eventsAccounted") >= expected &&
+      sum("logs") + sum("bugbusterDropped") >= expectedLogs + expectedKept &&
+      sum("routeRequests") >= expectedRouted;
     for (let i = 0; agentProc && !settled() && i < 80; i++) {
       await sleep(100);
       const more = await collector.take();
@@ -180,6 +189,8 @@ async function runOnce(mode, scenario, collector) {
         exemplarsStored: net.exemplarsStored + more.exemplarsStored,
         eventsAccounted: net.eventsAccounted + more.eventsAccounted,
         logs: net.logs + more.logs,
+        routes: net.routes + more.routes,
+        routeRequests: net.routeRequests + more.routeRequests,
         bugbusterDropped: net.bugbusterDropped + more.bugbusterDropped,
       };
     }
@@ -195,16 +206,28 @@ async function runOnce(mode, scenario, collector) {
       counted: otel ? otel.errorsExported : counted,
       expected,
       // What a backend would store: BugBuster's fold records and kept examples, or one per span.
-      records: otel ? otel.exported : sum("folds") + sum("exemplarsStored") + sum("logs"),
+      records: otel
+        ? otel.exported
+        : sum("folds") + sum("exemplarsStored") + sum("logs") + sum("routes"),
       spansDropped: otel ? otel.ended - otel.exported : 0,
       logs: sum("logs"),
       expectedLogs,
+      routeRequests: sum("routeRequests"),
+      expectedRouted,
       // Lines (or errors) the SDK's drop counters reported: the counters do not say which.
       dropped: sum("bugbusterDropped"),
     };
   } finally {
     child.kill();
-    agentProc?.kill();
+    if (agentProc) {
+      // The Agent sends what it still holds when stopped: wait for that, and throw it away, so it
+      // cannot land in the next run's counts.
+      const exited = new Promise((resolve) => agentProc.once("exit", resolve));
+      agentProc.kill();
+      await Promise.race([exited, sleep(12_000)]);
+      await sleep(200);
+      await collector.take();
+    }
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -309,12 +332,14 @@ for (const name of scenarios) {
           (m(mode, "spansDropped") > 0
             ? ` (${m(mode, "spansDropped").toLocaleString("en-US")} spans dropped)`
             : ""),
-      !mode.includes("logs")
-        ? "—"
-        : `${m(mode, "logs").toLocaleString("en-US")} of ${m(mode, "expectedLogs").toLocaleString("en-US")}` +
-          (m(mode, "dropped") > 0
-            ? ` (${m(mode, "dropped").toLocaleString("en-US")} dropped, counted)`
-            : ""),
+      mode.includes("grouped")
+        ? `${m(mode, "routeRequests").toLocaleString("en-US")} of ${m(mode, "expectedRouted").toLocaleString("en-US")} counted, ${m(mode, "logs").toLocaleString("en-US")} full lines`
+        : !mode.includes("logs")
+          ? "—"
+          : `${m(mode, "logs").toLocaleString("en-US")} of ${m(mode, "expectedLogs").toLocaleString("en-US")}` +
+            (m(mode, "dropped") > 0
+              ? ` (${m(mode, "dropped").toLocaleString("en-US")} dropped, counted)`
+              : ""),
     ];
     lines.push(`| ${cells.join(" | ")} |`);
   }

@@ -31,6 +31,9 @@ export interface CollectorStats {
   fingerprints: Set<string>;
   /** Log lines received (each is its own record: logs are never folded). */
   logs: number;
+  /** Grouped request-log records received (one per route per window), and the requests they count. */
+  routes: number;
+  routeRequests: number;
   // OpenTelemetry (counted only for OTLP/JSON; protobuf bodies are measured, not decoded)
   spans: number;
 }
@@ -50,6 +53,8 @@ function emptyStats(): CollectorStats {
     bugbusterDropped: 0,
     fingerprints: new Set(),
     logs: 0,
+    routes: 0,
+    routeRequests: 0,
     spans: 0,
   };
 }
@@ -105,6 +110,9 @@ export class Collector {
         }
       } else if (item.type === "log") {
         this.stats.logs++;
+      } else if (item.type === "route") {
+        this.stats.routes++;
+        this.stats.routeRequests += item.payload.count;
       } else if (item.type === "meta") {
         const m = item.payload;
         this.stats.bugbusterDropped += m.droppedBufferFull + m.droppedQuota + m.sampledOut;
