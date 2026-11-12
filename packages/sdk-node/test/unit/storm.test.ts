@@ -187,8 +187,10 @@ describe("init() under an error storm", () => {
   // process, so these storms are smaller than bench/storm's, and the time limits looser.
 
   it("counts a storm many times larger than the buffer, dropping nothing", async () => {
-    // Room for 200 held errors; 20,000 arrive, 50 per turn of the event loop, as from a server.
-    const bb = client({ ringBufferBytes: 200 * 2048 });
+    // Room for 1,000 held errors; 20,000 arrive, 50 per turn of the event loop, as from a server.
+    // (With room for only 200, a machine saturated by parallel test runs occasionally let the
+    // backlog reach the cap: the SDK then drops and counts, as designed, and this test failed.)
+    const bb = client({ ringBufferBytes: 1_000 * 2048 });
     for (let turn = 0; turn < 400; turn++) {
       for (let i = 0; i < 50; i++) bb.captureException(dbTimeout(turn * 50 + i));
       await nextTurn();
@@ -224,9 +226,10 @@ describe("init() under an error storm", () => {
     expect(folded()).toBe(10_000);
     expect(items("fold")).toHaveLength(2);
     // Folding all 10,000 at once blocked the loop for most of a second here; in slices, other
-    // work runs every few milliseconds. The bound is loose so a busy CI machine does not flake.
+    // work runs every few milliseconds. The bound is loose because a saturated machine (parallel
+    // test runs, CI) can pause the whole process, which shows up here as a gap too.
     expect(turns).toBeGreaterThan(10);
-    expect(longestGapMs).toBeLessThan(100);
+    expect(longestGapMs).toBeLessThan(250);
   }, 20_000);
 
   it("still flushes while errors keep arriving faster than they are folded", async () => {
