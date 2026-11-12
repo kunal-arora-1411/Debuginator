@@ -41,9 +41,9 @@ export interface CaptureEngineDeps {
   sampler: Sampler;
   counters: DropCountersHandle;
   /**
-   * Called after an exception or message is accepted into `ring` (not for log lines), so the SDK
-   * can schedule folding it soon instead of holding every error until the next flush. Must be
-   * cheap: it runs on the hot path, once per captured error.
+   * Called after anything is accepted into a ring, so the SDK can schedule processing it soon (an
+   * error folded, a log line encoded) instead of holding it until the next flush. Must be cheap: it
+   * runs on the hot path, once per capture.
    */
   onCapture?: () => void;
 }
@@ -123,7 +123,7 @@ export function createCaptureEngine(deps: CaptureEngineDeps): CaptureEngine {
       if (!accepted) {
         // Rule 2/3: never block, never grow past the byte cap — drop and count instead.
         deps.counters.droppedBufferFull++;
-      } else if (kind !== "log") {
+      } else {
         deps.onCapture?.();
       }
       deps.counters.bufferHighWaterBytes = Math.max(

@@ -234,3 +234,73 @@ describe("log ids sort in write order", () => {
     expect(late > early).toBe(true);
   });
 });
+
+describe("log lines leave as they come, not every 5 seconds", () => {
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("a full batch is sent at once, long before the flush timer", async () => {
+    const c = client({ flushMaxBatchBytes: 2000, logFlushDelayMs: 60_000 }); // only size can trigger
+    for (let i = 0; i < 100; i++) c.log.info(`line ${i} ${"x".repeat(100)}`);
+    for (let i = 0; i < 20 && posts.length === 0; i++) await sleep(10);
+    expect(posts.length).toBeGreaterThan(0);
+    // Logs-only sends: the error path and drop counters wait for the regular flush.
+    expect(allItems().every((i) => i.type === "log")).toBe(true);
+
+    await c.shutdown();
+    expect(logItems().map((i) => i.payload.message.split(" ")[1])).toEqual(
+      Array.from({ length: 100 }, (_, i) => String(i)),
+    );
+  });
+
+  it("a quiet service's lines go after logFlushDelayMs", async () => {
+    const c = client({ logFlushDelayMs: 50 });
+    c.log.info("just one line");
+    for (let i = 0; i < 40 && posts.length === 0; i++) await sleep(10);
+    expect(logItems().map((i) => i.payload.message)).toEqual(["just one line"]);
+    await c.shutdown();
+  });
+
+  it("drops nothing at default settings when a busy service logs every request", async () => {
+    // 30,000 lines, 300 per turn of the event loop, as from a server answering requests.
+    const c = client();
+    for (let turn = 0; turn < 100; turn++) {
+      for (let i = 0; i < 300; i++) {
+        c.log.info(`GET /orders/${turn * 300 + i} 200 1.2ms`, { status: 200, durationMs: 1.2 });
+      }
+      await nextTurn();
+    }
+    await c.shutdown();
+    expect(logItems()).toHaveLength(30_000);
+    const metas = allItems().filter(
+      (i): i is Extract<EnvelopeItem, { type: "meta" }> => i.type === "meta",
+    );
+    expect(metas.reduce((sum, m) => sum + m.payload.droppedBufferFull, 0)).toBe(0);
+  }, 20_000);
+
+  it("processes a large backlog without a long event-loop pause", async () => {
+    // 50,000 lines written in one go: every one is waiting when processing starts.
+    const c = client({ logBufferBytes: 64 * 2 ** 20 });
+    for (let i = 0; i < 50_000; i++) c.log.info(`line ${i}`, { i });
+
+    let longestGapMs = 0;
+    let last = performance.now();
+    let spinning = true;
+    const spin = () => {
+      if (!spinning) return;
+      const now = performance.now();
+      longestGapMs = Math.max(longestGapMs, now - last);
+      last = now;
+      setImmediate(spin);
+    };
+    setImmediate(spin);
+    await c.shutdown();
+    spinning = false;
+
+    expect(logItems()).toHaveLength(50_000);
+    // Built all at once at the flush, this took most of a second. The bound is loose because a
+    // saturated machine (parallel test runs, CI) can pause the whole process, which shows up here
+    // as a gap too.
+    expect(longestGapMs).toBeLessThan(250);
+  }, 20_000);
+});

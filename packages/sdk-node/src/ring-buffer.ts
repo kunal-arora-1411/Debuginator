@@ -61,7 +61,27 @@ export class RingBuffer<T> {
    * fold a backlog a slice at a time instead of all at once. O(taken), amortized.
    */
   take(max: number): T[] {
-    const end = Math.min(this.items.length, this.head + Math.max(0, max));
+    return this.takeWhile(max, Infinity);
+  }
+
+  /**
+   * Takes the oldest items whose claimed bytes add up to at most `maxBytes` — always at least one
+   * item if any are held, so an item bigger than `maxBytes` is still handed out, alone.
+   */
+  takeBytes(maxBytes: number): T[] {
+    return this.takeWhile(Infinity, maxBytes);
+  }
+
+  private takeWhile(maxItems: number, maxBytes: number): T[] {
+    let end = this.head;
+    let bytes = 0;
+    const limit = Math.min(this.items.length, this.head + Math.max(0, maxItems));
+    while (end < limit) {
+      const next = this.items[end]!.bytes;
+      if (end > this.head && bytes + next > maxBytes) break;
+      bytes += next;
+      end++;
+    }
     const taken: T[] = [];
     for (let i = this.head; i < end; i++) {
       const slot = this.items[i]!;

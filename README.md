@@ -410,10 +410,11 @@ the background every ~5 seconds. If the buffer fills or the network is down, dat
 | `agentSocketPath` | `/var/run/bugbuster/agent.sock` | Where to look for the Agent. Checked once at `init()`. |
 | `backendUrl` | — | Ingest URL for direct mode (used only when no Agent is found). |
 | `minLogLevel` | `"info"` | `debug` / `info` / `warn` / `error`. Lower levels are discarded almost for free. |
-| `flushMaxDelayMs` | `5000` | How often buffered data is sent. |
+| `flushMaxDelayMs` | `5000` | How often folded errors are sent. |
+| `logFlushDelayMs` | `1000` | The longest a log line waits to be sent; a full batch goes sooner. |
 | `shutdownFlushTimeoutMs` | `2000` | Upper bound on `shutdown()`, so it never delays a deploy. |
 | `ringBufferBytes` | 8 MB | Memory cap for captured errors. |
-| `logBufferBytes` | 4 MB | Separate memory cap for log lines — a log flood can never evict an error. |
+| `logBufferBytes` | 4 MB | Separate memory cap for log lines waiting to be sent — a log flood can never evict an error. |
 | `flushMaxBatchBytes` | 512 KB | Max size of one request; bigger flushes are split. |
 | `maxLiveFingerprints` | 10,000 | Distinct error types folded per flush window. |
 

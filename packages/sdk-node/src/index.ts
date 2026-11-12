@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import type { Envelope, LogEntry, ServiceContext } from "@bugbusterhq/types";
+import type { ServiceContext } from "@bugbusterhq/types";
 import { SdkConfigSchema, type SdkConfig } from "@bugbusterhq/types";
 import { RingBuffer } from "./ring-buffer.js";
 import { createSampler } from "./sampler.js";
@@ -9,8 +9,8 @@ import type { RawCapture } from "./raw-capture.js";
 import { FoldTable } from "./worker/fold.js";
 import { fingerprintOfError, processCapture } from "./worker/pipeline.js";
 import { StackCache } from "./worker/stack-cache.js";
-import { buildLogEntry } from "./worker/log.js";
-import { buildEnvelope, encodeEnvelope, splitLogsIntoBatches } from "./worker/serialize.js";
+import { encodeLogLine } from "./worker/log.js";
+import { buildEnvelope, encodeEnvelope } from "./worker/serialize.js";
 import { createLogApi, type LogApi } from "./logger.js";
 import { HttpTransport } from "./transport/http-transport.js";
 import { isAgentSocketAvailable, UdsTransport } from "./transport/uds-transport.js";
@@ -97,14 +97,20 @@ export function init(rawConfig: unknown): BugBusterClient {
   const stackCache = new StackCache(config.project);
   // Fingerprints first seen since the last flush drained the fold table.
   let newFingerprintsThisWindow = new Set<string>();
-  // Log lines that reached the error ring — only if an engine was built without a logRing.
-  let strayLogs: LogEntry[] = [];
 
   const serviceContext: ServiceContext = {
     name: config.project,
     version: config.release ?? "0.0.0",
     environment: config.environment,
   };
+  // Written into every log line; serialized once here rather than once per line.
+  const serviceJson = JSON.stringify(serviceContext);
+  /**
+   * Log lines encoded and waiting to be sent, in write order, as finished NDJSON lines: sending a
+   * batch is a join, nothing more. Capped at logBufferBytes of real encoded bytes; it fills only
+   * if lines arrive faster than they can be sent (a slow or unreachable backend).
+   */
+  const outbox = new RingBuffer<string>(config.logBufferBytes);
 
   // Dual-mode requirement (ingest-pipeline.md §6.3): prefer the Agent whenever one is actually
   // running on this host — that's the required v1 path for backend services. HttpTransport is
@@ -127,7 +133,7 @@ export function init(rawConfig: unknown): BugBusterClient {
    */
   function foldOne(raw: RawCapture): void {
     if (raw.kind === "log") {
-      strayLogs.push(buildLogEntry(raw, serviceContext));
+      queueLogLine(raw);
       return;
     }
     processCapture(raw, {
@@ -140,14 +146,43 @@ export function init(rawConfig: unknown): BugBusterClient {
     });
   }
 
-  /** Folds captures for one slice of time, at most `max` of them. Returns how many it folded. */
+  /**
+   * Log lines get the same treatment as errors, for the same reason: each is encoded within
+   * milliseconds of being written, a slice at a time, instead of every line of a window being
+   * built at once at the flush — which froze the app for hundreds of milliseconds on a busy
+   * service, and made the buffer hold whole windows of raw lines (most of them dropped).
+   */
+  function queueLogLine(raw: RawCapture): void {
+    let line: string;
+    try {
+      line = encodeLogLine(raw, serviceJson) + "\n";
+    } catch {
+      counters.droppedBufferFull++; // a line that cannot be encoded (an invalid timestamp)
+      return;
+    }
+    if (!outbox.claim(line, Buffer.byteLength(line, "utf8"))) {
+      counters.droppedBufferFull++;
+      return;
+    }
+    // A full batch goes now, not at the next timer: on a busy service lines leave every few
+    // milliseconds, in batches of flushMaxBatchBytes.
+    if (outbox.usedBytes >= config.flushMaxBatchBytes) requestLogSend();
+  }
+
+  const waiting = (): number => ring.length + logRing.length;
+  // Errors and log lines take turns, a chunk each, so a flood of one cannot starve the other.
+  let logsNext = false;
+
+  /** Processes captures for one slice of time, at most `max` of them. Returns how many it did. */
   function foldSlice(max: number): number {
-    const budgetMs =
-      ring.usedBytes * 2 > ring.capacityBytes ? FOLD_SLICE_UNDER_PRESSURE_MS : FOLD_SLICE_MS;
-    const deadline = performance.now() + budgetMs;
+    const pressed =
+      ring.usedBytes * 2 > ring.capacityBytes || logRing.usedBytes * 2 > logRing.capacityBytes;
+    const deadline = performance.now() + (pressed ? FOLD_SLICE_UNDER_PRESSURE_MS : FOLD_SLICE_MS);
     let folded = 0;
-    while (folded < max && ring.length > 0) {
-      for (const raw of ring.take(Math.min(FOLD_CHUNK, max - folded))) {
+    while (folded < max && waiting() > 0) {
+      const source = (logsNext && logRing.length > 0) || ring.length === 0 ? logRing : ring;
+      logsNext = !logsNext;
+      for (const raw of source.take(Math.min(FOLD_CHUNK, max - folded))) {
         foldOne(raw);
         folded++;
       }
@@ -170,18 +205,18 @@ export function init(rawConfig: unknown): BugBusterClient {
     } catch {
       // Never throw into the event loop from the SDK (ingest-pipeline.md §3.1 rule 1).
     }
-    if (ring.length > 0) scheduleFold();
+    if (waiting() > 0) scheduleFold();
   }
 
   /**
-   * Folds what is in the ring now, yielding between slices. Errors captured meanwhile are left for
-   * the next window, so a storm that never lets up cannot keep a flush from sending.
+   * Processes what is waiting now, yielding between slices. Captures made meanwhile are left for
+   * the next pass, so a storm that never lets up cannot keep a flush from sending.
    */
   async function foldBacklog(): Promise<void> {
-    let remaining = ring.length;
-    while (remaining > 0 && ring.length > 0) {
+    let remaining = waiting();
+    while (remaining > 0 && waiting() > 0) {
       remaining -= foldSlice(remaining);
-      if (remaining > 0 && ring.length > 0) {
+      if (remaining > 0 && waiting() > 0) {
         await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
@@ -197,10 +232,10 @@ export function init(rawConfig: unknown): BugBusterClient {
   });
   let retryAfterUntilMs = 0;
 
-  /** Sends one envelope; applies any directives. Returns false if the transport failed. */
-  async function sendEnvelope(envelope: Envelope): Promise<boolean> {
+  /** Sends one encoded envelope; applies any directives. Returns false if the transport failed. */
+  async function sendPayload(payload: Buffer): Promise<boolean> {
     try {
-      const directives = await transport.send(encodeEnvelope(envelope));
+      const directives = await transport.send(payload);
       if (directives) {
         applyDirectives(directives, sampler, suppression);
         if (directives.retryAfterSeconds !== undefined) {
@@ -220,11 +255,14 @@ export function init(rawConfig: unknown): BugBusterClient {
   // that batch in flight — lost, and not counted anywhere.
   let flushing: Promise<void> = Promise.resolve();
   let flushBusy = false;
-  function flush(): Promise<void> {
+  /** `logsOnly`: send the waiting log lines, and leave errors for the next full flush. */
+  function flush(logsOnly = false): Promise<void> {
     const run = async () => {
       flushBusy = true;
       try {
-        await flushOnce();
+        await flushOnce(logsOnly);
+      } catch {
+        // Never let a flush reject: it would surface as an unhandled rejection in the host app.
       } finally {
         flushBusy = false;
       }
@@ -233,82 +271,88 @@ export function init(rawConfig: unknown): BugBusterClient {
     return flushing;
   }
 
-  async function flushOnce(): Promise<void> {
+  let logSendQueued = false;
+  /** Queues one logs-only flush, behind any flush already running; repeat calls meanwhile no-op. */
+  function requestLogSend(): void {
+    if (logSendQueued) return;
+    logSendQueued = true;
+    void flush(true).finally(() => {
+      logSendQueued = false;
+    });
+  }
+
+  /** The backend could not be reached: every waiting line is dropped and counted, never retried. */
+  function dropWaitingLogs(alsoDropped: number): void {
+    counters.droppedQuota += alsoDropped + outbox.length;
+    outbox.drain();
+  }
+
+  /**
+   * Sends the log lines waiting now, in batches of at most flushMaxBatchBytes. Lines written while
+   * it sends wait for the next send, so a steady stream cannot keep this loop going.
+   */
+  async function sendWaitingLogs(): Promise<void> {
+    let remaining = outbox.length;
+    while (remaining > 0 && outbox.length > 0) {
+      // The backend asked us to pause: the rest waits, within logBufferBytes.
+      if (Date.now() < retryAfterUntilMs) return;
+      const lines = outbox.takeBytes(config.flushMaxBatchBytes);
+      remaining -= lines.length;
+      if (!(await sendPayload(Buffer.from(lines.join(""), "utf8")))) {
+        dropWaitingLogs(lines.length);
+        return;
+      }
+    }
+  }
+
+  async function flushOnce(logsOnly: boolean): Promise<void> {
     // X-BB-Retry-After (§7.1): honor a server-requested pause before attempting to send again.
-    // Capture/fold keep running underneath — only the network send is withheld, and the ring's
-    // own byte cap is what protects memory if the pause outlasts the buffer. Folding goes on
-    // during the pause, so errors are counted in the fold table rather than piling up in the ring.
+    // Capture and folding keep running underneath — only the network send is withheld. Errors are
+    // counted in the fold table meanwhile; log lines wait in the outbox, within its byte cap.
     if (Date.now() < retryAfterUntilMs) return;
 
-    // Most errors were folded as they arrived; this folds whatever is still waiting.
+    // Most errors and lines were processed as they arrived; this does whatever is still waiting.
     await foldBacklog();
-
-    const logs = strayLogs;
-    strayLogs = [];
-    // Logs skip the fold table entirely: a log line is its own record (packages/types/src/log.ts).
-    for (const raw of logRing.drain()) {
-      logs.push(buildLogEntry(raw, serviceContext));
+    if (logsOnly) {
+      await sendWaitingLogs();
+      return;
     }
 
     // Drained together, synchronously, so a fold pass cannot land between the two.
     const newFingerprintsThisFlush = newFingerprintsThisWindow;
     newFingerprintsThisWindow = new Set();
     const { deltas, exemplars } = foldTable.drain();
-    if (deltas.length === 0 && logs.length === 0) return;
+    if (deltas.length === 0 && outbox.length === 0) return;
 
-    // One flush window of a busy service can serialize to more than the backend's request-size
-    // limit; a single oversize POST is rejected whole (413), losing every line in it — errors
-    // included. So logs go out in bounded batches; the error path (folds, exemplars, drop
-    // counters) always rides in the FIRST envelope, with the first batch of logs.
-    const [firstLogs = [], ...remainingBatches] = splitLogsIntoBatches(
-      logs,
-      config.flushMaxBatchBytes,
-    );
-
-    // Every log line this flush does not manage to send is COUNTED rather than lost silently
-    // (§3.4 — "drop counters are sacred"). The count lands in the counters, so it is reported by
-    // the next flush that gets through.
-    const countUnsent = (batches: readonly LogEntry[][]): void => {
-      for (const batch of batches) counters.droppedQuota += batch.length;
-    };
-
-    // The drop counters ride in the first envelope ONLY: the Agent and backend sum every meta
-    // record they receive, so repeating them on each follow-up batch would report N x the drops.
+    // One flush can serialize to more than the backend's request-size limit; a single oversize
+    // POST is rejected whole (413), losing everything in it — errors included. So the error path
+    // (folds, exemplars, drop counters) rides in the FIRST envelope, with at most one batch of log
+    // lines, and the rest of the lines follow in batches of their own. The drop counters ride in
+    // the first envelope only: the Agent and backend sum every meta record they receive.
+    const firstLines = outbox.takeBytes(config.flushMaxBatchBytes);
     const sentMeta = { ...counters };
-    const first = buildEnvelope({
-      deltas,
-      exemplars,
-      meta: sentMeta,
-      sdkVersion: SDK_VERSION,
-      newFingerprints: newFingerprintsThisFlush,
-      isSuppressed: (fp) => suppression.isSuppressed(fp),
-      logs: firstLogs,
-    });
-    if (!(await sendEnvelope(first))) {
-      countUnsent([firstLogs, ...remainingBatches]);
+    const head = encodeEnvelope(
+      buildEnvelope({
+        deltas,
+        exemplars,
+        meta: sentMeta,
+        sdkVersion: SDK_VERSION,
+        newFingerprints: newFingerprintsThisFlush,
+        isSuppressed: (fp) => suppression.isSuppressed(fp),
+      }),
+    );
+    const first =
+      firstLines.length > 0
+        ? Buffer.concat([head, Buffer.from(firstLines.join(""), "utf8")])
+        : head;
+    if (!(await sendPayload(first))) {
+      // Every line this flush does not send is COUNTED rather than lost silently (§3.4); the
+      // count is reported by the next flush that gets through.
+      dropWaitingLogs(firstLines.length);
       return;
     }
     counters.consume(sentMeta);
-
-    for (let i = 0; i < remainingBatches.length; i++) {
-      const batch = remainingBatches[i] ?? [];
-      // The backend asked us to pause mid-flush: stop sending.
-      if (Date.now() < retryAfterUntilMs) {
-        countUnsent(remainingBatches.slice(i));
-        return;
-      }
-      const envelope = buildEnvelope({
-        deltas: [],
-        exemplars: [],
-        sdkVersion: SDK_VERSION,
-        newFingerprints: newFingerprintsThisFlush,
-        logs: batch,
-      });
-      if (!(await sendEnvelope(envelope))) {
-        countUnsent(remainingBatches.slice(i));
-        return;
-      }
-    }
+    await sendWaitingLogs();
   }
 
   // Unref'd: this timer must never be the reason the host process fails to exit
@@ -318,6 +362,11 @@ export function init(rawConfig: unknown): BugBusterClient {
     if (!flushBusy) void flush();
   }, config.flushMaxDelayMs);
   timer.unref();
+  // Log lines wait at most about logFlushDelayMs; a full batch has already gone before this fires.
+  const logTimer = setInterval(() => {
+    if (outbox.length > 0) requestLogSend();
+  }, config.logFlushDelayMs);
+  logTimer.unref();
 
   return {
     ...engine,
@@ -331,6 +380,7 @@ export function init(rawConfig: unknown): BugBusterClient {
     },
     async shutdown() {
       clearInterval(timer);
+      clearInterval(logTimer);
       // flush() queues behind a flush already in progress, so this waits for that one's send too.
       await Promise.race([
         flush(),

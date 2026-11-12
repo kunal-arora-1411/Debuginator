@@ -56,12 +56,13 @@ and the dashboard can jump from an error's example to every line that request wr
 | Behaviour | Detail |
 |---|---|
 | `minLogLevel` | Default `"info"`. Lower levels are discarded at the very top of the hot path (one integer compare), so `debug` calls are free in production. |
-| Separate buffer | Logs have their own byte-capped ring (`logBufferBytes`, default 4 MB). A burst of `info` lines can never evict an exception. |
+| Separate buffer | Logs have their own byte-capped buffer (`logBufferBytes`, default 4 MB). A burst of `info` lines can never evict an exception. |
+| Sent as they come | Each line is encoded within milliseconds of being written, a few milliseconds of work at a time, and sent as soon as a batch reaches `flushMaxBatchBytes`, or after `logFlushDelayMs` (default 1 s) on a quiet service. Nothing waits for the 5-second flush, so a busy service neither drops lines nor pauses to build them all at once. Lines are dropped (and counted) only if the backend cannot keep up for long enough to fill `logBufferBytes`. |
 | Redaction | Messages get the pattern scrub (emails, bearer tokens, card-like numbers). `fields` are additionally redacted **by key name** (`password`, `token`, `secret`, `authorization`, `apiKey`, `cookie`, ...) at any depth. |
 | Bounded `fields` | Depth 4, 50 keys/object, 50 array items, 1 KB strings, 16 KB total; circular refs, `BigInt`, `Error`, `Date`, `Map`/`Set` and throwing getters are handled and never throw. |
-| Batching | A flush window is split into batches under `flushMaxBatchBytes` so one busy window can't exceed the backend's request limit; the error path always rides the first batch. |
+| Batching | Batches stay under `flushMaxBatchBytes`, so one busy moment can't exceed the backend's request limit. The error path (folds, examples, drop counters) rides the first envelope of each 5-second flush. |
 | Sampling | The backend's per-type `log` sample rate is obeyed independently of errors. |
-| Mutation | `fields` is shallow-copied at call time; nested objects are read at flush time (within ~5 s), so don't mutate them after logging. |
+| Mutation | `fields` is shallow-copied at call time; nested objects are read when the line is encoded, within milliseconds, so don't mutate them right after logging. |
 
 ### Logs from Express
 
