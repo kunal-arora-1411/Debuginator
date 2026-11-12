@@ -57,7 +57,10 @@ if (process.argv[1]?.endsWith("index.js")) {
       console.log(
         `bugbuster-agent listening on ${process.env.BUGBUSTER_AGENT_SOCKET ?? "(default socket path)"}`,
       );
-      process.on("SIGTERM", () => void server.stop().then(() => process.exit(0)));
+      // Send what the Agent holds before exiting (bounded by stopTimeoutMs), on either signal.
+      const shutdown = () => void server.stop().finally(() => process.exit(0));
+      process.once("SIGTERM", shutdown);
+      process.once("SIGINT", shutdown);
     })
     .catch((err: unknown) => {
       console.error(err);

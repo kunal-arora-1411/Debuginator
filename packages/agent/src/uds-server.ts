@@ -54,6 +54,12 @@ export interface UdsServerOptions {
   maxPendingLogBytes?: number;
   /** Max serialized size of log lines per outbound request (default 512 KB, pre-compression). */
   maxBatchBytes?: number;
+  /**
+   * Upper bound on stop() (default 10 s): half for open SDK connections to finish, half for the
+   * final send. Past it, stop() returns; what has not reached the backend by then is lost unless a
+   * disk spool is configured (a failed send is spooled).
+   */
+  stopTimeoutMs?: number;
 }
 
 /**
@@ -123,6 +129,11 @@ export class UdsServer {
     this.pendingLogBytes += bytes;
   }
 
+  /** Where this Agent listens. */
+  get socketPath(): string {
+    return this.options.socketPath;
+  }
+
   async start(): Promise<void> {
     if (existsSync(this.options.socketPath)) {
       unlinkSync(this.options.socketPath); // stale socket file left by a previous crashed run
@@ -133,12 +144,34 @@ export class UdsServer {
     this.timer.unref();
   }
 
+  /**
+   * Stops accepting connections, waits for the open ones to finish (each is an SDK writing a
+   * batch), then sends everything held: a graceful restart loses nothing the Agent was holding.
+   * Before, stop() only closed the socket, and up to a flush interval of errors and logs was lost
+   * on every restart.
+   */
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+    const half = (this.options.stopTimeoutMs ?? 10_000) / 2;
+    const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
+    await Promise.race([closed, sleep(half)]);
+    await Promise.race([this.flush(), sleep(half)]);
   }
 
-  async flush(): Promise<void> {
+  private flushing: Promise<void> = Promise.resolve();
+
+  /**
+   * One flush at a time. A periodic flush still sending when stop() runs is waited for: its batch
+   * was already taken from the pending lists, so a second flush would find nothing, return at once
+   * and let the process exit with that batch in flight.
+   */
+  flush(): Promise<void> {
+    const run = () => this.flushOnce().catch(() => undefined);
+    this.flushing = this.flushing.then(run, run);
+    return this.flushing;
+  }
+
+  private async flushOnce(): Promise<void> {
     // Replay anything spooled from a previous failed send first, so retried batches go out
     // before newer data — best-effort ordering, not a strict guarantee at pilot scale.
     if (this.options.spool) {
@@ -233,4 +266,8 @@ export class UdsServer {
       }
     }
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
 }

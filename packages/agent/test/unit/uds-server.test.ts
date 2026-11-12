@@ -42,15 +42,21 @@ function foldEnvelope(fingerprint: string, count: number, userIds: string[]): En
 let httpServer: Server;
 let httpPort: number;
 let receivedBodies: Buffer[];
+/** How long the backend takes to answer; Infinity: it never does. */
+let respondAfterMs: number;
 
 beforeEach(async () => {
   receivedBodies = [];
+  respondAfterMs = 0;
   httpServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
-      receivedBodies.push(Buffer.concat(chunks));
-      res.writeHead(202).end();
+      if (respondAfterMs === Infinity) return;
+      setTimeout(() => {
+        receivedBodies.push(Buffer.concat(chunks));
+        res.writeHead(202).end();
+      }, respondAfterMs);
     });
   });
   await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
@@ -58,6 +64,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  httpServer.closeAllConnections();
   await new Promise<void>((resolve) => httpServer.close(() => resolve()));
 });
 
@@ -86,6 +93,45 @@ describe("UdsServer — cross-process fold merge (the Agent's reason to exist)",
     } finally {
       await server.stop();
     }
+  });
+});
+
+describe("UdsServer — stop() loses nothing it holds", () => {
+  const agent = (extra: Partial<ConstructorParameters<typeof UdsServer>[0]> = {}) =>
+    new UdsServer({
+      socketPath: freshSocketPath(),
+      httpClient: new AgentHttpClient({ url: `http://127.0.0.1:${httpPort}/ingest`, apiKey: "k" }),
+      flushIntervalMs: 60_000, // only stop() and explicit flushes send
+      ...extra,
+    });
+
+  it("sends what it holds before stopping", async () => {
+    const server = agent();
+    await server.start();
+    await sendOverUds(server.socketPath, foldEnvelope("fp_a", 3, []));
+    await server.stop(); // no flush() first: before, this batch was lost
+    expect(receivedBodies).toHaveLength(1);
+  });
+
+  it("waits for a flush that is still sending", async () => {
+    respondAfterMs = 300;
+    const server = agent();
+    await server.start();
+    await sendOverUds(server.socketPath, foldEnvelope("fp_a", 3, []));
+    void server.flush(); // the periodic flush, mid-send when stop() is called
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await server.stop();
+    expect(receivedBodies).toHaveLength(1);
+  });
+
+  it("returns within stopTimeoutMs when the backend never answers", async () => {
+    respondAfterMs = Infinity;
+    const server = agent({ stopTimeoutMs: 400 });
+    await server.start();
+    await sendOverUds(server.socketPath, foldEnvelope("fp_a", 3, []));
+    const started = Date.now();
+    await server.stop();
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 });
 
