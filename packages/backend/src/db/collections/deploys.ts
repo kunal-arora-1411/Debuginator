@@ -15,6 +15,10 @@ export async function ensureDeploysIndexes(db: Db): Promise<void> {
   await deploysCollection(db).createIndex({ version: 1 }, { unique: true });
 }
 
+export async function listDeploys(db: Db, limit = 50): Promise<Deploy[]> {
+  return deploysCollection(db).find({}).sort({ deployedAt: -1, _id: -1 }).limit(limit).toArray();
+}
+
 export async function recordDeploy(db: Db, deploy: Deploy): Promise<void> {
   await deploysCollection(db).updateOne(
     { version: deploy.version },
