@@ -1058,9 +1058,7 @@ export function registerRoute(
 
     const requestedLimit = Number(request.query.limit);
     const limit =
-      Number.isInteger(requestedLimit) && requestedLimit > 0
-        ? Math.min(requestedLimit, 200)
-        : 50;
+      Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 200) : 50;
 
     const db = await tenants.forOrgDb(org.dbName, org);
     const deploys = await listDeploys(db, limit);
