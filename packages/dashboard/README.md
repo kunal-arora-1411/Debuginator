@@ -39,7 +39,10 @@ title (`Issues · Acme Checkout — BugBuster`), so it is always clear whose dat
   filters are cleared; the time range, levels and count filter stay.
 - The list lives only in this browser (`localStorage`). A key saved by an older version of the
   dashboard becomes the first app automatically. A backend from before `/whoami` still works: the
-  key is checked against `/issues` and the app is named after its host.
+  key is checked against `/issues` and *Add application* asks for the app's name, since that
+  backend can't give it. An app with no name yet shows its key's last characters
+  (`Key bb_…mBrI`). Every saved app re-reads its name from its backend each time the page loads, so
+  once a backend gains `/whoami`, or an operator renames an org, the names update on their own.
 
 ## Issues view
 

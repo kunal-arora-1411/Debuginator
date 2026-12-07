@@ -605,6 +605,11 @@
             <input id="apiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" aria-describedby="apiKeyHint">
             <span class="hint" id="apiKeyHint">An organization’s key. The application is named after its organization, and the key is kept only in this browser.</span>
           </div>
+          <div class="field" id="nameField" hidden>
+            <label for="appNameInput">Application name</label>
+            <input id="appNameInput" name="appName" type="text" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="appNameHint">
+            <span class="hint" id="appNameHint">This backend doesn’t report organization names yet, so name the application to tell it apart from your others. You can rename it later.</span>
+          </div>
           <div class="row">
             <button class="primary" id="loadBtn" type="submit">Connect</button>
             <span class="muted" id="connError" role="alert"></span>
@@ -665,8 +670,10 @@
   const hasKey = () => !!activeApp();
   const conn = () => { const a = activeApp(); return a ? { url: a.backendUrl, key: a.apiKey } : { url: "", key: "" }; };
   function hostOf(url) { try { return new URL(url).host; } catch (_) { return url; } }
-  const appName = (a) => a.nickname || a.orgName || hostOf(a.backendUrl);
   const keyTail = (k) => (k.startsWith("bb_") ? "bb_…" : "…") + k.slice(-4);
+  // Without a name from its backend (or the viewer), an app is told apart by its key: apps on one
+  // backend share a host, so the host would make them all look the same.
+  const appName = (a) => a.nickname || a.orgName || "Key " + keyTail(a.apiKey);
   /** One entry per org on a backend. An older backend can't say which org, so the key stands in. */
   const appIdFor = (url, orgId, key) => url + "#" + (orgId ? "org:" + orgId : "key:" + key.slice(-12));
   const byName = (a, b) => appName(a).localeCompare(appName(b), undefined, { sensitivity: "base" });
@@ -2059,14 +2066,18 @@
     renderAppList();
     $("connError").textContent = "";
     $("apiKey").value = "";
+    resetNameField();
     $("backendUrl").value = conn().url || store.get(LAST_URL_KEY) || "http://localhost:8080";
     if (!$("connDialog").open) $("connDialog").showModal();
     if (opts && opts.add) $("apiKey").focus();
   }
 
+  function resetNameField() { $("nameField").hidden = true; $("appNameInput").value = ""; }
+
   // Add an application: check the key with its backend first (a bad key is never saved), then save
   // it under its org's name and show it. Adding a key of an org that is already saved replaces that
-  // entry's key rather than listing the org twice.
+  // entry's key rather than listing the org twice. A backend from before /whoami can't name the
+  // org, so the viewer is asked for a name instead (unless this key is already saved with one).
   let adding = false;
   $("connForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2086,6 +2097,13 @@
     const id = appIdFor(url, r.orgId, key);
     const now = new Date().toISOString();
     let app = apps.find((a) => a.id === id);
+    const givenName = $("nameField").hidden ? "" : $("appNameInput").value.trim();
+    if (!r.orgName && !givenName && !(app && (app.nickname || app.orgName))) {
+      $("nameField").hidden = false;
+      $("connError").textContent = "Name this application, then add it.";
+      $("appNameInput").focus();
+      return;
+    }
     if (app) {
       Object.assign(app, { apiKey: key, keyName: r.keyName });
       if (r.orgName) app.orgName = r.orgName;
@@ -2094,8 +2112,10 @@
       app = { id, backendUrl: url, apiKey: key, orgId: r.orgId, orgName: r.orgName, keyName: r.keyName, addedAt: now, lastOpenedAt: now };
       apps.push(app);
     }
+    if (givenName && givenName !== app.orgName) app.nickname = givenName;
     writeApps();
     $("apiKey").value = "";
+    resetNameField();
     $("backendUrl").value = url;
     $("connError").textContent = "";
     if ($("connDialog").open) $("connDialog").close();
@@ -2286,7 +2306,9 @@
     $("backendUrl").value = conn().url || store.get(LAST_URL_KEY) || "http://localhost:8080";
     renderAppChrome();
     setView(location.hash === "#logs" ? "logs" : "issues", { keepHash: true });
-    if (activeApp()) refreshIdentity(activeApp());
+    // Every saved app, not just this one: an org renamed by its operator, or a backend that has
+    // since gained /whoami, names its apps without each having to be opened first.
+    for (const a of apps.slice()) refreshIdentity(a);
   })();
 </script>
 </body>
