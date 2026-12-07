@@ -18,6 +18,10 @@
   ],
   "tags": [
     {
+      "name": "Organization",
+      "description": "Which organization an API key belongs to."
+    },
+    {
       "name": "Issues",
       "description": "Folded errors: one issue per fingerprint."
     },
@@ -43,6 +47,72 @@
     }
   ],
   "paths": {
+    "/whoami": {
+      "get": {
+        "tags": [
+          "Organization"
+        ],
+        "operationId": "whoami",
+        "summary": "The organization and key an API key belongs to",
+        "description": "Lets a client check a key and show which organization it is looking at. The dashboard calls it when a key is added, and names the saved key after the organization.",
+        "responses": {
+          "200": {
+            "description": "The key's organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orgId",
+                    "orgName"
+                  ],
+                  "properties": {
+                    "orgId": {
+                      "type": "string",
+                      "description": "The organization's id."
+                    },
+                    "orgName": {
+                      "type": "string",
+                      "description": "The organization's display name, as set on the admin page."
+                    },
+                    "keyName": {
+                      "type": "string",
+                      "description": "The name of the key the request was made with."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid api key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization has been disabled by an operator. Nothing to retry; ask them to enable it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "organization is disabled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/issues": {
       "get": {
         "tags": [

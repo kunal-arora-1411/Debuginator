@@ -99,5 +99,9 @@ export const ResolvedOrgSchema = z.object({
   disabled: z.boolean().optional(),
   /** Which of the org's keys authenticated the request. */
   keyId: z.string().min(1).optional(),
+  /** The org's display name, for `GET /whoami` (the dashboard labels a saved key with it). */
+  orgName: z.string().min(1).optional(),
+  /** The name of the key that authenticated the request. */
+  keyName: z.string().min(1).optional(),
 });
 export type ResolvedOrg = z.infer<typeof ResolvedOrgSchema>;
