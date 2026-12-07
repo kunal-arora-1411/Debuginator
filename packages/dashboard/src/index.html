@@ -128,9 +128,44 @@
   .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 16px 12px; gap: 20px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-weight: 600; font-size: 15px; }
   .brand svg { color: var(--accent); flex: none; }
-  .scope { padding: 0 8px; display: grid; gap: 2px; }
-  .scope .host { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .scope .state { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--muted); }
+  /* The app switcher: which organization's data the sheet shows, and the way to change it. */
+  .switcher { position: relative; }
+  .app-btn {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    width: 100%; height: auto; padding: 6px 8px; border: none; border-radius: 8px;
+    background: transparent; text-align: left; font-weight: 400; white-space: normal;
+  }
+  .app-btn:hover { background: color-mix(in srgb, var(--active) 60%, transparent); }
+  .app-btn[aria-expanded="true"] { background: var(--active); }
+  .app-btn:active { transform: none; }
+  .app-btn .names { display: grid; gap: 2px; min-width: 0; }
+  .app-btn .app-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-btn .chev { color: var(--muted); }
+  .scope-state { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--muted); min-width: 0; }
+  .scope-state > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A coloured initial per app, so two apps with similar names still look different at a glance.
+     White on each of these colours passes contrast in both themes. */
+  .badge {
+    width: 24px; height: 24px; border-radius: 6px; flex: none; display: inline-grid; place-items: center;
+    background: var(--badge, var(--muted)); color: #fff; font-size: 12px; font-weight: 600; line-height: 1;
+  }
+  .app-menu {
+    position: absolute; left: 0; right: -4px; top: calc(100% + 4px); z-index: 5; padding: 4px;
+    display: grid; gap: 2px; max-height: 60vh; overflow: auto;
+    background: var(--sheet); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+  }
+  .app-menu button {
+    display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 36px; padding: 6px 8px;
+    border: none; border-radius: 6px; background: transparent; text-align: left; font-weight: 500; white-space: normal;
+  }
+  .app-menu button:hover, .app-menu button:focus-visible { background: var(--raised); }
+  .app-menu button:focus-visible { outline-offset: -2px; }
+  .app-menu .m-names { flex: 1; display: grid; min-width: 0; }
+  .app-menu .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-menu .m-host { font-size: var(--fs-small); font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-menu .tick { color: var(--accent); flex: none; }
+  .app-menu .m-action { color: var(--muted); font-weight: 400; }
+  .app-menu .sep { height: 1px; margin: 4px 0; background: var(--rule); }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot[data-state="ok"] { background: var(--positive); }
   .dot[data-state="error"] { background: var(--negative); }
@@ -321,7 +356,30 @@
   .connect .row button { height: 36px; }
   .first-run { padding-top: 8px; display: grid; gap: 24px; max-width: 520px; }
   .first-run p { color: var(--muted); }
-  dialog { padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--sheet); color: var(--text); width: min(480px, calc(100vw - 32px)); box-shadow: 0 16px 48px rgb(0 0 0 / 0.18); overscroll-behavior: contain; }
+  dialog { padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--sheet); color: var(--text); width: min(520px, calc(100vw - 32px)); box-shadow: 0 16px 48px rgb(0 0 0 / 0.18); overscroll-behavior: contain; }
+  dialog .sec { display: grid; gap: 10px; }
+  dialog .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  dialog .sec-head h3 { font-size: var(--fs-body); font-weight: 600; }
+  dialog .sec-head button.link { color: var(--negative); font-weight: 400; font-size: var(--fs-small); }
+  /* Saved applications: each row opens its app; Rename and Remove act on the row. */
+  .app-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-card); }
+  .app-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; }
+  .app-row + .app-row { border-top: 1px solid var(--rule); }
+  .app-row.current { background: color-mix(in srgb, var(--active) 55%, transparent); }
+  .app-row:first-child { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+  .app-row:last-child { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+  .app-row:only-child { border-radius: var(--radius-card); }
+  .app-row .open { display: grid; gap: 2px; min-width: 0; height: auto; padding: 0; border: none; background: none; text-align: left; font-weight: 500; white-space: normal; }
+  .app-row .open:hover { background: none; }
+  .app-row .open:hover .a-name { text-decoration: underline; text-underline-offset: 3px; }
+  .app-row .a-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-row .a-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-small); font-weight: 400; color: var(--muted); }
+  .app-row .a-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-row .row-btns { display: flex; align-items: center; gap: 2px; }
+  .app-row .row-btns button { height: 28px; padding: 0 8px; }
+  .app-row .rename { display: flex; gap: 6px; min-width: 0; }
+  .app-row .rename input { flex: 1; height: 28px; }
+  .app-row .rename button { height: 28px; padding: 0 10px; }
   dialog::backdrop { background: rgb(0 0 0 / 0.32); }
   dialog .d-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 0; }
   dialog .d-head h2 { font-size: var(--fs-section); font-weight: 600; }
@@ -345,7 +403,16 @@
     .phonebar .seg a { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-weight: 500; }
     .phonebar .seg a[aria-current="page"] { background: var(--sheet); color: var(--text); }
     .phonebar .icon-btn { width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center; border: none; background: transparent; color: var(--muted); }
+    .phonebar .brand { min-width: 0; }
+    .phone-app { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 40px; padding: 0 6px; margin-left: -6px; border: none; background: transparent; font-weight: 600; }
+    .phone-app .p-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .phone-app .badge { width: 22px; height: 22px; }
     .sheet { margin: 0 8px 8px; min-height: calc(100vh - 60px); }
+  }
+  /* Narrow dialog: an app's buttons go under its name, so the name keeps the row's width. */
+  @media (max-width: 560px) {
+    .app-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
+    .app-row .row-btns { grid-column: 2; margin-left: -8px; }
   }
 
   /* ---- phone: the sheet is the screen ---- */
@@ -380,9 +447,16 @@
 <div class="app">
   <aside class="side" aria-label="BugBuster">
     <div class="brand"><svg width="20" height="20" aria-hidden="true"><use href="#mark"/></svg><span translate="no">BugBuster</span></div>
-    <div class="scope">
-      <span class="host" id="scopeHost" translate="no">Not connected</span>
-      <span class="state"><span class="dot" id="scopeDot"></span><span id="scopeState">No backend yet</span></span>
+    <div class="switcher" id="switcher">
+      <button class="app-btn" id="appBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="appMenu">
+        <span class="badge" id="appBadge" aria-hidden="true" hidden></span>
+        <span class="names">
+          <span class="app-name" id="scopeName" translate="no">Not connected</span>
+          <span class="scope-state"><span class="dot" id="scopeDot"></span><span id="scopeState" translate="no">No backend yet</span></span>
+        </span>
+        <svg class="chev" id="appChev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" hidden><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="app-menu" id="appMenu" role="menu" aria-label="Applications" hidden></div>
     </div>
     <nav class="nav" aria-label="Views">
       <a href="#issues" id="tab-issues" data-view="issues" aria-current="page"><svg width="16" height="16" aria-hidden="true"><use href="#i-issues"/></svg>Issues</a>
@@ -396,7 +470,10 @@
   </aside>
 
   <header class="phonebar">
-    <div class="brand"><svg width="20" height="20" aria-hidden="true"><use href="#mark"/></svg><span translate="no">BugBuster</span></div>
+    <div class="brand">
+      <span id="phoneBrand" style="display:contents"><svg width="20" height="20" aria-hidden="true"><use href="#mark"/></svg><span translate="no">BugBuster</span></span>
+      <button class="phone-app" id="phoneAppBtn" type="button" hidden><span class="badge" id="phoneBadge" aria-hidden="true"></span><span class="p-name" id="phoneAppName" translate="no"></span></button>
+    </div>
     <nav class="seg" aria-label="Views">
       <a href="#issues" data-view="issues" aria-current="page">Issues</a>
       <a href="#logs" data-view="logs">Logs</a>
@@ -507,24 +584,34 @@
     <button class="quiet" id="connDialogClose" aria-label="Close">Close</button>
   </div>
   <div class="d-body">
-    <div id="dialogSlot">
-      <form id="connForm" class="connect" novalidate>
-        <div class="field">
-          <label for="backendUrl">Backend URL</label>
-          <input id="backendUrl" name="backendUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://bugbuster.yourcompany.in…" aria-describedby="backendUrlHint">
-          <span class="hint" id="backendUrlHint">The address of your backend, without /ingest on the end.</span>
-        </div>
-        <div class="field">
-          <label for="apiKey">API key</label>
-          <input id="apiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" aria-describedby="apiKeyHint">
-          <span class="hint" id="apiKeyHint">Your organization’s key. It is kept only in this browser.</span>
-        </div>
-        <div class="row">
-          <button class="primary" id="loadBtn" type="submit">Connect</button>
-          <span class="muted" id="connError" role="alert"></span>
-        </div>
-      </form>
-    </div>
+    <section class="sec" id="appsSection" aria-labelledby="appsTitle" hidden>
+      <div class="sec-head">
+        <h3 id="appsTitle">Applications</h3>
+        <button class="link" id="forgetAllBtn" type="button">Forget all</button>
+      </div>
+      <ul class="app-list" id="appList"></ul>
+    </section>
+    <section class="sec" id="addSection" aria-labelledby="addTitle">
+      <div class="sec-head" id="addHead"><h3 id="addTitle">Add an application</h3></div>
+      <div id="dialogSlot">
+        <form id="connForm" class="connect" novalidate>
+          <div class="field">
+            <label for="backendUrl">Backend URL</label>
+            <input id="backendUrl" name="backendUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://bugbuster.yourcompany.in…" aria-describedby="backendUrlHint">
+            <span class="hint" id="backendUrlHint">The address of your backend, without /ingest on the end.</span>
+          </div>
+          <div class="field">
+            <label for="apiKey">API key</label>
+            <input id="apiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" aria-describedby="apiKeyHint">
+            <span class="hint" id="apiKeyHint">An organization’s key. The application is named after its organization, and the key is kept only in this browser.</span>
+          </div>
+          <div class="row">
+            <button class="primary" id="loadBtn" type="submit">Connect</button>
+            <span class="muted" id="connError" role="alert"></span>
+          </div>
+        </form>
+      </div>
+    </section>
     <div class="appearance">
       <span class="label" id="themeLabel2">Theme</span>
       <div class="seg" role="group" aria-labelledby="themeLabel2" data-theme-control></div>
@@ -541,58 +628,214 @@
   const $ = (id) => document.getElementById(id);
   const TZ = "Asia/Kolkata"; // the org's own timezone; the wire format itself stays UTC
 
-  // Per-viewer convenience only: never shared, never read by anything but this browser.
-  $("backendUrl").value = localStorage.getItem("bb_backend_url") || "http://localhost:8080";
-  $("apiKey").value = localStorage.getItem("bb_api_key") || "";
+  /* ---- saved applications ----------------------------------------------------------------------
+     One entry per application (an organization on a backend): its backend URL, its API key and
+     the names the backend gave it (GET /whoami). The list is per-viewer convenience, kept only in
+     this browser's localStorage. Which app a tab shows is kept per tab (sessionStorage), so two
+     tabs can show two apps and switching in one never changes what the other loads. */
+  const APPS_KEY = "bb_apps";
+  const ACTIVE_KEY = "bb_active_app";
+  const LAST_URL_KEY = "bb_backend_url";   // pre-fills "Add an application"
+  const LEGACY_KEY_KEY = "bb_api_key";     // the single key saved before apps existed
+  const MAX_NICKNAME_CHARS = 100;
+  // Storage can be missing or refuse (a private window, blocked site data): the page still works,
+  // it just forgets.
+  const storeIn = (area) => ({
+    get(k) { try { return window[area].getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { window[area].setItem(k, v); } catch (_) {} },
+    del(k) { try { window[area].removeItem(k); } catch (_) {} },
+  });
+  const store = storeIn("localStorage");
+  const tabStore = storeIn("sessionStorage");
 
   /** The backend URL as typed, minus a trailing slash and the /ingest a pasted SDK URL carries. */
   function normalizeUrl(raw) { return raw.trim().replace(/\/+$/, "").replace(/\/ingest$/, ""); }
-  const conn = () => ({ url: normalizeUrl($("backendUrl").value), key: $("apiKey").value.trim() });
 
-  function saveConnection() {
-    const { url, key } = conn();
-    localStorage.setItem("bb_backend_url", url);
-    localStorage.setItem("bb_api_key", key);
-    $("backendUrl").value = url;
-    updateScope();
+  function readApps() {
+    let list;
+    try { list = JSON.parse(store.get(APPS_KEY) || "[]"); } catch (_) { list = []; }
+    if (!Array.isArray(list)) return [];
+    return list.filter((a) => a && typeof a.id === "string" && typeof a.backendUrl === "string" && typeof a.apiKey === "string" && a.apiKey);
+  }
+  let apps = readApps();
+  let activeId = null;
+  function writeApps() { store.set(APPS_KEY, JSON.stringify(apps)); }
+
+  const activeApp = () => apps.find((a) => a.id === activeId) || null;
+  const hasKey = () => !!activeApp();
+  const conn = () => { const a = activeApp(); return a ? { url: a.backendUrl, key: a.apiKey } : { url: "", key: "" }; };
+  function hostOf(url) { try { return new URL(url).host; } catch (_) { return url; } }
+  const appName = (a) => a.nickname || a.orgName || hostOf(a.backendUrl);
+  const keyTail = (k) => (k.startsWith("bb_") ? "bb_…" : "…") + k.slice(-4);
+  /** One entry per org on a backend. An older backend can't say which org, so the key stands in. */
+  const appIdFor = (url, orgId, key) => url + "#" + (orgId ? "org:" + orgId : "key:" + key.slice(-12));
+  const byName = (a, b) => appName(a).localeCompare(appName(b), undefined, { sensitivity: "base" });
+  const mostRecent = () => apps.slice().sort((a, b) => String(b.lastOpenedAt || "").localeCompare(String(a.lastOpenedAt || "")))[0] || null;
+  const PROBLEMS = { invalid: "Key not accepted", disabled: "Disabled" };
+
+  const BADGE_COLORS = ["#1b6c80", "#6a4bb8", "#a1461d", "#2d7a3e", "#a3335b", "#44589a", "#7a5c12", "#2f6f6a"];
+  function badgeColor(id) {
+    let h = 0;
+    for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return BADGE_COLORS[Math.abs(h) % BADGE_COLORS.length];
+  }
+  function paintBadge(node, a) {
+    node.textContent = (appName(a).trim()[0] || "?").toUpperCase();
+    node.style.setProperty("--badge", badgeColor(a.id));
+  }
+  function badge(a) {
+    const b = el("span", "badge");
+    b.setAttribute("aria-hidden", "true");
+    paintBadge(b, a);
+    return b;
   }
 
-  function updateScope(state, message) {
-    const { url, key } = conn();
-    let host = url;
-    try { host = new URL(url).host; } catch (_) {}
-    $("scopeHost").textContent = key ? host : "Not connected";
-    $("scopeHost").title = url;
-    if (state) {
-      $("scopeDot").dataset.state = state;
-      $("scopeState").textContent = message;
-    } else if (!key) {
-      $("scopeDot").dataset.state = "";
-      $("scopeState").textContent = "No backend yet";
+  // Before apps, the dashboard kept one URL and one key. That key becomes the first saved app, named
+  // after its host until /whoami (refreshIdentity, at startup) names it after its org.
+  (function migrateLegacyKey() {
+    const key = store.get(LEGACY_KEY_KEY);
+    if (!key) return;
+    const url = normalizeUrl(store.get(LAST_URL_KEY) || "http://localhost:8080");
+    if (!apps.some((a) => a.backendUrl === url && a.apiKey === key)) {
+      const now = new Date().toISOString();
+      apps.push({ id: appIdFor(url, null, key), backendUrl: url, apiKey: key, orgId: null, orgName: null, keyName: null, addedAt: now, lastOpenedAt: now });
+      writeApps();
     }
+    store.del(LEGACY_KEY_KEY);
+  })();
+
+  /** Makes an app the one this tab shows (without loading anything). */
+  function setActive(id) {
+    activeId = id;
+    const a = activeApp();
+    if (!a) { tabStore.del(ACTIVE_KEY); return; }
+    tabStore.set(ACTIVE_KEY, id);
+    a.lastOpenedAt = new Date().toISOString();
+    store.set(LAST_URL_KEY, a.backendUrl);
+    writeApps();
   }
+
+  /**
+   * Asks a backend which org a key belongs to. A bad key is never saved, so this is also the
+   * check before saving. A backend from before /whoami answers 404; the key is then checked
+   * against /issues instead and the app is named after its host.
+   */
+  async function identify(url, key) {
+    const get = (path) => fetch(url + path, { headers: { Authorization: "Bearer " + key } });
+    let res;
+    try {
+      res = await get("/whoami");
+      if (res.status === 404) {
+        res = await get("/issues?limit=1");
+        if (res.ok) return { ok: true, orgId: null, orgName: null, keyName: null };
+      }
+    } catch (_) {
+      return { ok: false, reason: "unreachable", message: "Can’t reach " + url + ". Check the address and that the server is running." };
+    }
+    if (res.status === 401) return { ok: false, reason: "invalid", message: "This key wasn’t accepted. Check that it’s complete and hasn’t been revoked." };
+    if (res.status === 403) return { ok: false, reason: "disabled", message: "This application has been disabled by your BugBuster operator." };
+    if (!res.ok) return { ok: false, reason: "http", message: "The backend answered HTTP " + res.status + "." };
+    let body = null;
+    try { body = await res.json(); } catch (_) {}
+    if (!body || typeof body.orgId !== "string") return { ok: false, reason: "http", message: "The backend’s answer wasn’t understood. Is this a BugBuster backend?" };
+    return { ok: true, orgId: body.orgId, orgName: typeof body.orgName === "string" ? body.orgName : null, keyName: typeof body.keyName === "string" ? body.keyName : null };
+  }
+
+  /**
+   * Re-reads a saved app's names from its backend, in the background: an org renamed by the
+   * operator shows its new name, a migrated key gets its org's name, and a revoked key or disabled
+   * org is marked in the list instead of failing silently when it is next opened.
+   */
+  async function refreshIdentity(app) {
+    const r = await identify(app.backendUrl, app.apiKey);
+    if (!apps.includes(app)) return;   // removed meanwhile
+    if (r.ok) {
+      delete app.problem;
+      if (r.orgId) {
+        const id = appIdFor(app.backendUrl, r.orgId, app.apiKey);
+        if (id !== app.id) {
+          // Already saved under its org (a migrated key added again by hand): keep just this one.
+          const twin = apps.find((a) => a.id === id && a !== app);
+          if (twin) { apps = apps.filter((a) => a !== twin); app.nickname = app.nickname || twin.nickname; }
+          if (activeId === app.id) { activeId = id; tabStore.set(ACTIVE_KEY, id); }
+          app.id = id;
+        }
+        app.orgId = r.orgId;
+        app.orgName = r.orgName;
+        app.keyName = r.keyName;
+      }
+    } else if (r.reason === "invalid" || r.reason === "disabled") {
+      app.problem = r.reason;
+    } else {
+      return;   // unreachable right now: say nothing about the key
+    }
+    writeApps();
+    renderAppChrome();
+  }
+
+  /** Marks (or clears) a saved app's problem, as the requests made with its key find out. */
+  function markProblem(app, problem) {
+    if (!app || !apps.includes(app) || app.problem === problem) return;
+    if (problem) app.problem = problem; else delete app.problem;
+    writeApps();
+    renderAppChrome();
+  }
+
+  /* ---- the sidebar's state line: the app's host, or what went wrong talking to it ---- */
+  let scope = { state: "", message: "" };
+  function updateScope(state, message) {
+    if (state !== undefined) scope = { state, message: message || "" };
+    const a = activeApp();
+    $("scopeName").textContent = a ? appName(a) : "Not connected";
+    $("appBadge").hidden = !a;
+    $("appChev").toggleAttribute("hidden", !a);   // an <svg>: no .hidden property
+    if (a) paintBadge($("appBadge"), a);
+    $("appBtn").title = a ? appName(a) + "\n" + a.backendUrl + (a.keyName ? "\nKey: " + a.keyName : "") : "";
+    $("scopeDot").dataset.state = a ? scope.state : "";
+    $("scopeState").textContent = !a ? "No backend yet" : scope.state === "error" ? scope.message : hostOf(a.backendUrl);
+  }
+
+  // Bumped whenever the tab switches app. A response to a request made before the switch is
+  // dropped (its promise never settles), so one app's data can never land under another's name.
+  let connEpoch = 0;
+  const dropped = () => new Promise(() => {});
 
   /** One fetch for every call: auth header, and the connection state in the sidebar kept honest. */
   async function api(path) {
+    const epoch = connEpoch;
+    const app = activeApp();
     const { url, key } = conn();
+    const stale = () => epoch !== connEpoch;
     let res;
     try {
       res = await fetch(url + path, { headers: { Authorization: "Bearer " + key } });
     } catch (_) {
+      if (stale()) return dropped();
       updateScope("error", "Can’t reach the backend");
       throw new Error("Can’t reach " + url + ". Check the backend URL and that the server is running.");
     }
+    if (stale()) return dropped();
     if (!res.ok) {
       let detail = "";
       try { detail = (await res.json()).error || ""; } catch (_) {}
+      if (stale()) return dropped();
       if (res.status === 401) {
+        markProblem(app, "invalid");
         updateScope("error", "API key not accepted");
-        throw new Error("The backend didn’t accept this API key" + (detail ? " (" + detail + ")" : "") + ". Check it in Settings.");
+        throw new Error("The backend didn’t accept this application’s API key" + (detail ? " (" + detail + ")" : "") + ". It may have been revoked: add a current key in Settings.");
+      }
+      if (res.status === 403 && /disabled/.test(detail)) {
+        markProblem(app, "disabled");
+        updateScope("error", "Application disabled");
+        throw new Error("This application has been disabled by your BugBuster operator. Its data is kept; ask them to enable it.");
       }
       throw new Error("The backend answered HTTP " + res.status + (detail ? ": " + detail : "") + ".");
     }
-    updateScope("ok", "Connected");
-    return res.json();
+    const body = await res.json();
+    if (stale()) return dropped();
+    if (app && app.problem) markProblem(app, undefined);
+    updateScope("ok");
+    return body;
   }
 
   const nf = new Intl.NumberFormat("en-IN");
@@ -707,7 +950,6 @@
   const weightOf = (i) => (i.fidelity ? i.fidelity.adjustedCount : i.adjustedCount);
 
   async function loadIssues(append) {
-    saveConnection();
     setStatus(append ? "Loading more issues…" : "Loading issues…");
     try {
       if (!append) loadIssueFacets();
@@ -1392,7 +1634,7 @@
   $("issueService").addEventListener("change", () => loadIssues(false));
   $("loadMoreBtn").addEventListener("click", () => loadIssues(true));
   $("issuesRefreshBtn").addEventListener("click", () => loadIssues(false));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selectedFingerprint && !$("connDialog").open) closeDetail(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selectedFingerprint && !$("connDialog").open && $("appMenu").hidden) closeDetail(); });
 
   /* =============================================================================================
      Views and the Logs viewer
@@ -1419,8 +1661,6 @@
   let facetsLoadedFor = "";
   let issuesRequested = false;   // has the Issues view fetched yet (it loads lazily when first shown)
 
-  const hasKey = () => !!conn().key;
-
   function setView(view, opts) {
     currentView = view;
     const firstRun = !hasKey();
@@ -1432,6 +1672,7 @@
       else a.removeAttribute("aria-current");
     });
     if (!opts || !opts.keepHash) history.replaceState(null, "", "#" + view);
+    updateTitle();
     if (firstRun) { placeConnectionForm(); return; }
     if (view === "logs") {
       if (logs.length === 0) { loadFacets(); loadLogs(false); }
@@ -1442,18 +1683,82 @@
     }
   }
 
-  // A new or changed connection: forget what the old one loaded, then let setView load the view
-  // that is showing (and the other one lazily, when it is first opened).
+  /** "Issues · Checkout API — BugBuster": which app a tab shows, readable from the tab strip. */
+  function updateTitle() {
+    const a = activeApp();
+    document.title = a ? (currentView === "logs" ? "Logs" : "Issues") + " · " + appName(a) + " — BugBuster" : "BugBuster";
+  }
+
+  // A different app (or none): forget everything the old one loaded, at once, so none of its data
+  // shows under the new name, then let setView load the view that is showing (and the other one
+  // lazily, when it is first opened). Filters that name the old app's services, environments or
+  // requests are cleared; the time range, levels and count filter are kept.
   function connect() {
-    saveConnection();
+    connEpoch++;                   // responses still on their way for the old app are dropped
+    scope = { state: "", message: "" };
     placeConnectionForm();
-    facetsLoadedFor = "";
-    issueFacetsLoadedFor = ""; issueServices = []; $("issueService").value = "";
+    linkedIssue = null;
+
+    facetsLoadedFor = ""; issueFacetsLoadedFor = ""; issueServices = [];
+    fillSelect($("issueService"), "All services", []);
+    fillSelect($("logService"), "All services", []);
+    fillSelect($("logEnv"), "All environments", []);
+    $("search").value = ""; $("logQ").value = ""; setTraceFilter("");
+
     issuesRequested = false;
     allIssues = []; nextCursor = undefined;
-    logs = []; seenLogIds = new Set(); logsNextCursor = undefined; stopTail();
+    closeDetail(false);
+    titles.clear(); titleQueue = []; titlesInFlight = 0;
+    $("issuesBody").textContent = "";
+    $("issuesTable").hidden = true; $("empty").hidden = true; $("loadMoreBtn").hidden = true;
+    $("issuesFresh").textContent = "";
+    $("issuesSummary").textContent = "Errors grouped by cause, most recently seen first.";
+    setStatus("");
+
+    stopTail(); tailBusy = false; logsReqSeq++;
+    logs = []; seenLogIds = new Set(); logsNextCursor = undefined; openLogId = null; logsTrimmed = false; tailGap = false;
+    $("logsList").textContent = ""; $("logsEmpty").hidden = true; $("logsMoreBtn").hidden = true;
+    setLogsStatus("Every line your services wrote, newest first.");
+
+    renderAppChrome();
     setView(currentView, { keepHash: true });
   }
+
+  /** Shows a saved app in this tab, straight away. */
+  function switchTo(id, opts) {
+    const a = apps.find((x) => x.id === id);
+    if (!a || (id === activeId && !(opts && opts.reload))) return;
+    setActive(id);
+    connect();
+    refreshIdentity(a);
+  }
+
+  /** Forgets one saved app. If this tab was showing it, the most recently opened other one opens. */
+  function removeApp(id) {
+    apps = apps.filter((a) => a.id !== id);
+    writeApps();
+    if (id !== activeId) { renderAppChrome(); return; }
+    const next = mostRecent();
+    if (next) switchTo(next.id);
+    else { setActive(null); connect(); if ($("connDialog").open) $("connDialog").close(); }
+  }
+
+  // Another tab added, renamed or removed an app. Keep this tab on the app it shows (even if that
+  // tab re-saved it under a new id); if it was removed, move to the most recently opened one.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== APPS_KEY && e.key !== null) return;
+    const prev = activeApp();
+    apps = readApps();
+    if (prev && !activeApp()) {
+      const same = apps.find((a) => a.backendUrl === prev.backendUrl && ((prev.orgId && a.orgId === prev.orgId) || a.apiKey === prev.apiKey));
+      if (same) { activeId = same.id; tabStore.set(ACTIVE_KEY, same.id); renderAppChrome(); return; }
+      const next = mostRecent();
+      if (next) switchTo(next.id);
+      else { setActive(null); connect(); }
+      return;
+    }
+    renderAppChrome();
+  });
 
   /* ---------- logs: fetching ---------- */
 
@@ -1490,7 +1795,6 @@
 
   async function loadLogs(append) {
     const seq = ++logsReqSeq;
-    saveConnection();
     setLogsStatus(append ? "Loading older lines…" : "Loading…");
     try {
       const params = append
@@ -1742,32 +2046,222 @@
   function placeConnectionForm() {
     const form = $("connForm");
     const slot = hasKey() ? $("dialogSlot") : $("firstRunSlot");
-    if (form.parentElement !== slot) slot.appendChild(form);
-    $("loadBtn").textContent = hasKey() ? "Save and reload" : "Connect";
+    if (slot && form.parentElement !== slot) slot.appendChild(form);   // no first-run screen yet: setView adds it, then calls this again
+    $("addSection").hidden = !hasKey();
+    $("loadBtn").textContent = hasKey() ? "Add application" : "Connect";
   }
 
-  function openConnection() {
+  /** Settings. With `add`, the cursor starts in the API key field of "Add an application". */
+  function openConnection(opts) {
     if (!hasKey()) { $("backendUrl").focus(); return; }
     placeConnectionForm();
+    renaming = null;
+    renderAppList();
     $("connError").textContent = "";
-    $("connDialog").showModal();
+    $("apiKey").value = "";
+    $("backendUrl").value = conn().url || store.get(LAST_URL_KEY) || "http://localhost:8080";
+    if (!$("connDialog").open) $("connDialog").showModal();
+    if (opts && opts.add) $("apiKey").focus();
   }
 
-  $("connForm").addEventListener("submit", (e) => {
+  // Add an application: check the key with its backend first (a bad key is never saved), then save
+  // it under its org's name and show it. Adding a key of an org that is already saved replaces that
+  // entry's key rather than listing the org twice.
+  let adding = false;
+  $("connForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const { url, key } = conn();
+    if (adding) return;
+    const url = normalizeUrl($("backendUrl").value);
+    const key = $("apiKey").value.trim();
     try { new URL(url); } catch (_) { $("connError").textContent = "Enter a full URL, starting with http:// or https://."; $("backendUrl").focus(); return; }
     if (!key) { $("connError").textContent = "Enter an API key."; $("apiKey").focus(); return; }
+    adding = true;
+    $("loadBtn").disabled = true;
+    $("connError").textContent = "Checking the key…";
+    const r = await identify(url, key);
+    adding = false;
+    $("loadBtn").disabled = false;
+    if (!r.ok) { $("connError").textContent = r.message; $("apiKey").focus(); return; }
+
+    const id = appIdFor(url, r.orgId, key);
+    const now = new Date().toISOString();
+    let app = apps.find((a) => a.id === id);
+    if (app) {
+      Object.assign(app, { apiKey: key, keyName: r.keyName });
+      if (r.orgName) app.orgName = r.orgName;
+      delete app.problem;
+    } else {
+      app = { id, backendUrl: url, apiKey: key, orgId: r.orgId, orgName: r.orgName, keyName: r.keyName, addedAt: now, lastOpenedAt: now };
+      apps.push(app);
+    }
+    writeApps();
+    $("apiKey").value = "";
+    $("backendUrl").value = url;
     $("connError").textContent = "";
     if ($("connDialog").open) $("connDialog").close();
+    switchTo(id, { reload: true });
+  });
+
+  /* ---------- Settings: the saved applications ---------- */
+
+  let renaming = null;   // { id, draft } while one row's name is being edited
+  function renderAppList() {
+    const list = $("appList");
+    list.textContent = "";
+    $("appsSection").hidden = apps.length === 0;
+    for (const a of apps.slice().sort(byName)) {
+      const current = a.id === activeId;
+      const li = el("li", "app-row" + (current ? " current" : ""));
+      li.appendChild(badge(a));
+
+      if (renaming && renaming.id === a.id) {
+        const form = el("form", "rename");
+        const input = el("input");
+        input.value = renaming.draft;
+        input.maxLength = MAX_NICKNAME_CHARS;
+        input.setAttribute("aria-label", "Name for " + appName(a));
+        input.placeholder = a.orgName || hostOf(a.backendUrl);
+        input.addEventListener("input", () => { renaming.draft = input.value; });
+        input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); renaming = null; renderAppList(); } });
+        const save = el("button", null, "Save"); save.type = "submit";
+        const cancel = el("button", "quiet", "Cancel"); cancel.type = "button";
+        cancel.addEventListener("click", () => { renaming = null; renderAppList(); });
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = input.value.trim();
+          // Empty, or the org's own name: go back to following the org's name.
+          if (!name || name === a.orgName) delete a.nickname; else a.nickname = name;
+          renaming = null;
+          writeApps();
+          renderAppChrome();
+        });
+        form.append(input, save, cancel);
+        li.appendChild(form);
+        li.appendChild(el("span"));
+        list.appendChild(li);
+        setTimeout(() => input.focus(), 0);
+        continue;
+      }
+
+      const open = el("button", "open");
+      open.type = "button";
+      open.title = current ? "Showing now" : "Open " + appName(a);
+      open.appendChild(el("span", "a-name", appName(a)));
+      const meta = el("span", "a-meta");
+      // The key's tail before the host: hosts can be long, and the tail tells two keys apart.
+      const where = [keyTail(a.apiKey), hostOf(a.backendUrl)];
+      if (a.nickname && a.orgName) where.unshift(a.orgName);
+      meta.appendChild(el("span", null, where.join(" · ")));
+      if (a.problem) meta.appendChild(el("span", "pill negative", PROBLEMS[a.problem] || "Problem"));
+      open.appendChild(meta);
+      open.addEventListener("click", () => { $("connDialog").close(); switchTo(a.id); });
+      li.appendChild(open);
+
+      const btns = el("div", "row-btns");
+      if (current) btns.appendChild(el("span", "pill neutral", "Current"));
+      const rename = el("button", "quiet", "Rename");
+      rename.type = "button";
+      rename.setAttribute("aria-label", "Rename " + appName(a));
+      rename.addEventListener("click", () => { renaming = { id: a.id, draft: appName(a) }; renderAppList(); });
+      const remove = el("button", "quiet", "Remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove " + appName(a));
+      remove.addEventListener("click", () => {
+        if (confirm("Remove " + appName(a) + " from this browser?\n\nYou’ll need its API key to add it again.")) removeApp(a.id);
+      });
+      btns.append(rename, remove);
+      li.appendChild(btns);
+      list.appendChild(li);
+    }
+  }
+
+  $("forgetAllBtn").addEventListener("click", () => {
+    if (!confirm("Forget all " + plural(apps.length, "application") + " and their API keys in this browser?")) return;
+    apps = [];
+    writeApps();
+    setActive(null);
+    $("connDialog").close();
     connect();
   });
-  $("connectionBtn").addEventListener("click", openConnection);
+
+  /* ---------- the sidebar's app switcher ---------- */
+
+  function renderAppMenu() {
+    const menu = $("appMenu");
+    menu.textContent = "";
+    const item = (role) => { const b = el("button"); b.type = "button"; b.setAttribute("role", role); b.tabIndex = -1; return b; };
+    for (const a of apps.slice().sort(byName)) {
+      const b = item("menuitemradio");
+      const current = a.id === activeId;
+      b.setAttribute("aria-checked", String(current));
+      const names = el("span", "m-names");
+      names.append(el("span", "m-name", appName(a)), el("span", "m-host", hostOf(a.backendUrl)));
+      b.append(badge(a), names);
+      if (a.problem) b.appendChild(el("span", "pill negative", PROBLEMS[a.problem] || "Problem"));
+      if (current) { const t = el("span", "tick", "✓"); t.setAttribute("aria-hidden", "true"); b.appendChild(t); }
+      b.addEventListener("click", () => { closeAppMenu(true); switchTo(a.id); });
+      menu.appendChild(b);
+    }
+    const sep = el("div", "sep"); sep.setAttribute("role", "separator"); menu.appendChild(sep);
+    const add = item("menuitem"); add.appendChild(el("span", "m-action", "Add application…"));
+    add.addEventListener("click", () => { closeAppMenu(false); openConnection({ add: true }); });
+    const manage = item("menuitem"); manage.appendChild(el("span", "m-action", "Manage applications…"));
+    manage.addEventListener("click", () => { closeAppMenu(false); openConnection(); });
+    menu.append(add, manage);
+  }
+  const menuItems = () => [...$("appMenu").querySelectorAll("button")];
+  function openAppMenu() {
+    if (!hasKey()) { openConnection(); return; }
+    renderAppMenu();
+    $("appMenu").hidden = false;
+    $("appBtn").setAttribute("aria-expanded", "true");
+    const items = menuItems();
+    (items.find((b) => b.getAttribute("aria-checked") === "true") || items[0]).focus();
+  }
+  function closeAppMenu(returnFocus) {
+    if ($("appMenu").hidden) return;
+    $("appMenu").hidden = true;
+    $("appBtn").setAttribute("aria-expanded", "false");
+    if (returnFocus) $("appBtn").focus();
+  }
+  $("appBtn").addEventListener("click", () => ($("appMenu").hidden ? openAppMenu() : closeAppMenu(true)));
+  $("appBtn").addEventListener("keydown", (e) => { if (e.key === "ArrowDown" && $("appMenu").hidden) { e.preventDefault(); openAppMenu(); } });
+  $("appMenu").addEventListener("keydown", (e) => {
+    const items = menuItems();
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAppMenu(true); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+    else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === "Tab") closeAppMenu(false);
+  });
+  document.addEventListener("click", (e) => { if (!$("appMenu").hidden && !$("switcher").contains(e.target)) closeAppMenu(false); });
+
+  /** Everywhere the current app's name shows: sidebar, phone bar, tab title, open menu, Settings. */
+  function renderAppChrome() {
+    updateScope();
+    updateTitle();
+    const a = activeApp();
+    $("phoneBrand").hidden = !!a;
+    $("phoneAppBtn").hidden = !a;
+    if (a) {
+      paintBadge($("phoneBadge"), a);
+      $("phoneAppName").textContent = appName(a);
+      $("phoneAppBtn").setAttribute("aria-label", appName(a) + ": switch application");
+    }
+    if (!$("appMenu").hidden) renderAppMenu();
+    if ($("connDialog").open) renderAppList();
+  }
+
+  $("connectionBtn").addEventListener("click", () => openConnection());
   // On a phone the dialog is also where the theme switch lives, so it opens even before a key
-  // exists (the form itself then stays on the first-run screen).
-  $("phoneSettingsBtn").addEventListener("click", () => { placeConnectionForm(); $("connDialog").showModal(); });
+  // exists (the form itself then stays on the first-run screen). The app's name in the phone bar
+  // opens it too: the list of applications is how a phone switches app.
+  $("phoneSettingsBtn").addEventListener("click", () => { if (hasKey()) openConnection(); else { placeConnectionForm(); renderAppList(); $("connDialog").showModal(); } });
+  $("phoneAppBtn").addEventListener("click", () => openConnection());
   $("connDialogClose").addEventListener("click", () => $("connDialog").close());
-  $("connDialog").addEventListener("close", placeConnectionForm);
+  $("connDialog").addEventListener("close", () => { renaming = null; placeConnectionForm(); });
 
   window.addEventListener("hashchange", () => {
     const v = location.hash === "#logs" ? "logs" : "issues";
@@ -1785,8 +2279,14 @@
   // Startup: honor #logs / #issues (and #issues/<fingerprint>) so a view is linkable, then load
   // whichever is showing.
   (function init() {
-    updateScope();
+    // This tab's app if it had one (a reload), else the app opened most recently in any tab.
+    const saved = tabStore.get(ACTIVE_KEY);
+    const start = saved && apps.some((a) => a.id === saved) ? saved : (mostRecent() || {}).id;
+    if (start) setActive(start);
+    $("backendUrl").value = conn().url || store.get(LAST_URL_KEY) || "http://localhost:8080";
+    renderAppChrome();
     setView(location.hash === "#logs" ? "logs" : "issues", { keepHash: true });
+    if (activeApp()) refreshIdentity(activeApp());
   })();
 </script>
 </body>

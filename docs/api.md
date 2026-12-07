@@ -35,6 +35,17 @@ The wire endpoint the Agent (or, in direct/fallback mode, the SDK itself) posts 
   - `401` — missing/invalid `Authorization`
   - `413` — body exceeds `ingestMaxBodyBytes`
 
+## `GET /whoami`
+
+Which organization the key belongs to, and the key's own name:
+
+```json
+{ "orgId": "acme", "orgName": "Acme Checkout", "keyName": "checkout-api" }
+```
+
+The dashboard calls it when you add a key: it checks the key before saving it, and labels the saved
+key with `orgName`. A renamed org shows its new name within a minute (the auth cache's lifetime).
+
 ## `GET /issues`
 
 Lists the authenticated org's issues, most recently seen first.

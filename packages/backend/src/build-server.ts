@@ -805,6 +805,18 @@ export function registerRoutes(
     }
   });
 
+  // Which org (and which of its keys) a key belongs to. The dashboard calls it when a key is added,
+  // to label the saved key with its org's name and to check the key before saving it.
+  app.get("/whoami", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+    await reply.send({
+      orgId: org.orgId,
+      orgName: org.orgName ?? org.orgId,
+      ...(org.keyName ? { keyName: org.keyName } : {}),
+    });
+  });
+
   app.get<{ Querystring: { limit?: string; cursor?: string; service?: string } }>(
     "/issues",
     async (request, reply) => {
