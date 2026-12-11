@@ -1,0 +1,38 @@
+[
+  {
+    "input": "nothing to hide here",
+    "redacted": "nothing to hide here"
+  },
+  {
+    "input": "no user jane.doe+test@example.co.uk found",
+    "redacted": "no user [redacted-email] found"
+  },
+  {
+    "input": "sent Authorization: Bearer abc.DEF-123_x~y+z/w==",
+    "redacted": "sent Authorization: [redacted-token]"
+  },
+  {
+    "input": "Token abcdef123456 has expired",
+    "redacted": "[redacted-token] has expired"
+  },
+  {
+    "input": "card 4111 1111 1111 1111 declined",
+    "redacted": "card [redacted-number] declined"
+  },
+  {
+    "input": "card 4111-1111-1111-1111 declined",
+    "redacted": "card [redacted-number] declined"
+  },
+  {
+    "input": "card 4111111111111111 declined",
+    "redacted": "card [redacted-number] declined"
+  },
+  {
+    "input": "order 12345 at 10:30 on 2026-12-11",
+    "redacted": "order 12345 at 10:30 on 2026-12-11"
+  },
+  {
+    "input": "a@b.io and c@d.io",
+    "redacted": "[redacted-email] and [redacted-email]"
+  }
+]
