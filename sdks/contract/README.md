@@ -9,6 +9,7 @@ and each SDK's own tests check these files, so one side cannot drift from the ot
 | `examples.ndjson` | Valid lines of every kind, with and without their optional fields |
 | `fingerprints.json` | How an error's fingerprint is calculated |
 | `redaction.json` | What is hidden from text before it is sent. An SDK may hide more. |
+| `python.ndjson` | A sample of what the Python SDK sends |
 
 ## Changing the wire format
 
@@ -31,3 +32,9 @@ In the new SDK's tests:
 2. Check its fingerprints and redaction against the two `.json` files of cases.
 3. Commit a sample of what it sends here, as `<language>.ndjson`. The Node tests check every
    `.ndjson` file in this directory against the Zod schemas.
+
+After changing what the Python SDK sends, regenerate its sample from `sdks/python`:
+
+```bash
+uv run python tests/test_contract.py
+```
