@@ -188,12 +188,31 @@ class Client:
             self.flush()
         self.flush()
 
-    def flush(self) -> None:
-        """Sends everything captured so far. Never raises."""
+    def flush(self, max_wait: float = -1) -> None:
+        """Sends everything captured so far. Never raises, but can take most of a minute.
+
+        If another thread is already sending, waits up to `max_wait` seconds for its turn.
+        """
+        lock = self._flush_lock
+        if not lock.acquire(timeout=max_wait):
+            return
         try:
-            with capturing(), self._flush_lock:
+            with capturing():
                 self._flush()
         except Exception as problem:
+            self._debug(f"could not send errors: {problem!r}")
+        finally:
+            lock.release()
+
+    def flush_within(self, timeout: float) -> None:
+        """Like `flush`, but the caller waits at most `timeout` seconds. Sending then carries on."""
+        try:
+            thread = threading.Thread(
+                target=self.flush, args=(timeout,), name="bugbuster-flush", daemon=True
+            )
+            thread.start()
+            thread.join(timeout)
+        except Exception as problem:  # Python starts no threads while it is exiting
             self._debug(f"could not send errors: {problem!r}")
 
     def _flush(self) -> None:
@@ -394,12 +413,12 @@ def capture_message(message: str) -> None:
         client.capture_message(str(message), caller_frame(sys._getframe()))
 
 
-def flush() -> None:
-    """Sends everything captured so far and waits for it. For serverless functions, which may be
-    paused as soon as they return."""
+def flush(timeout: float = EXIT_TIMEOUT_SECONDS) -> None:
+    """Sends everything captured so far, waiting at most `timeout` seconds for it. For serverless
+    functions, which may be paused as soon as they return."""
     client = _client
     if client is not None:
-        client.flush()
+        client.flush_within(timeout)
 
 
 def shutdown(timeout: float = EXIT_TIMEOUT_SECONDS) -> None:
