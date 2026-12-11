@@ -10,6 +10,7 @@ and each SDK's own tests check these files, so one side cannot drift from the ot
 | `fingerprints.json` | How an error's fingerprint is calculated |
 | `redaction.json` | What is hidden from text before it is sent. An SDK may hide more. |
 | `python.ndjson` | A sample of what the Python SDK sends |
+| `go.ndjson` | A sample of what the Go SDK sends |
 
 ## Changing the wire format
 
@@ -37,4 +38,10 @@ After changing what the Python SDK sends, regenerate its sample from `sdks/pytho
 
 ```bash
 uv run python tests/test_contract.py
+```
+
+After changing what the Go SDK sends, regenerate its sample from `sdks/go`:
+
+```bash
+go test -run TestContractSample -update
 ```
