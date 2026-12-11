@@ -116,8 +116,9 @@ bugbuster.init(project="clinic-api", before_send=before_send)
 | `agent_socket_path` | `/var/run/bugbuster/agent.sock` | Where the BugBuster Agent listens, if there is one |
 | `debug` | `False` | Print the SDK's own problems to stderr |
 
-There are two more functions: `bugbuster.flush()` sends everything now, for serverless functions;
-and `bugbuster.shutdown()` does the same and stops, which happens by itself when your app exits.
+There are two more functions. `bugbuster.flush()` sends everything now, for serverless functions;
+it waits at most 2 seconds, or `flush(timeout=...)`. `bugbuster.shutdown()` does the same and stops,
+which happens by itself when your app exits.
 
 ## What it costs your app
 
@@ -132,8 +133,11 @@ BugBuster is down, errors are dropped and counted.
   you pass `"disable_existing_loggers": False`. A disabled logger logs nothing, so the SDK sees
   nothing either.
 - **asyncio:** if you call `set_exception_handler`, report the error from your handler.
-- **multiprocessing:** an error that ends a `Process` is printed but not logged, so log it or report
-  it yourself.
+- **multiprocessing workers:** call `init` at the top level of a file, not under
+  `if __name__ == "__main__":`. On Windows, on macOS, and on Linux from Python 3.14, workers start
+  fresh by default, so they skip what is under it and would report nothing.
+- **multiprocessing errors:** an error that ends a `Process` is printed but not logged, so log it
+  or report it yourself.
 - **Loguru:** `logger.remove()` removes the SDK's listener as well, so call `init` after it.
 - **uWSGI:** start it with `--enable-threads`, or the background thread cannot run.
 - **Not built yet:** shipping ordinary logs, linking errors to requests (URL, trace id), and
