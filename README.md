@@ -330,6 +330,9 @@ BUGBUSTER_CONTROL_DB_URI="mongodb+srv://..." pnpm cleanup-events
 
 ## Using BugBuster in your app
 
+> **Python app?** FastAPI, Django, Flask and Celery are covered by the
+> [Python SDK](sdks/python/README.md). The rest of this section is about Node.
+
 > **Using an AI coding agent?** [`docs/ai-agent-integration.md`](docs/ai-agent-integration.md) has a
 > ready-made prompt to paste into Claude Code, Cursor, Codex or Copilot in your service's
 > repository. It does the steps below for you, on its own branch, without disturbing other open work.
@@ -806,6 +809,7 @@ is the automated version of the walkthrough above; the step-by-step version is i
 |---|---|
 | [`packages/types`](packages/types) | The wire-format contract (envelope, event, issue, log, config) shared by every package. |
 | [`packages/sdk-node`](packages/sdk-node) | The SDK inside your Node process: the hot path (<5 µs), fingerprinting, the in-process fold, logs. |
+| [`sdks/python`](sdks/python) | The Python SDK: reports the errors a Python app logs. |
 | [`packages/agent`](packages/agent) | The host-local daemon: cross-process merge, compression, retries, circuit breaker, disk spool. |
 | [`packages/backend`](packages/backend) | Ingest + Query API; resolves each request to its org's own MongoDB database first. |
 | [`packages/dashboard`](packages/dashboard) | Read-only viewer for issues and logs — one HTML file, no build step. |

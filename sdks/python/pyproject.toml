@@ -25,11 +25,17 @@ Repository = "https://github.com/kunal-arora-1411/Debuginator"
 
 [dependency-groups]
 dev = [
+  "celery>=5.4",
+  "django>=5.2",
+  "fastapi>=0.115",
+  "flask>=3.0",
+  "gunicorn>=23; sys_platform != 'win32'",
   "jsonschema>=4.23",
   "loguru>=0.7",
   "mypy>=1.13",
   "pytest>=8.3",
   "ruff>=0.8",
+  "uvicorn>=0.32",
 ]
 
 [tool.hatch.version]

@@ -1,0 +1,46 @@
+name: Python SDK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "sdks/**"
+      - "packages/types/**"
+      - ".github/workflows/python.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.12"
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: sdks/python/uv.lock
+
+      - run: uv sync --locked
+
+      - run: uv run ruff format --check .
+
+      - run: uv run ruff check .
+
+      - run: uv run mypy
+
+      - run: uv run pytest

@@ -128,7 +128,8 @@ happens inside your process, where the duplicate count is free.
 | Probabilistic sketches (HLL / DDSketch / Space-Saving) | **Not built** (fields are exact in v1; names are stable for the swap) |
 | Per-org quota / rate limiting | **Not built** (directives exist, the decision behind them is "keep everything") |
 | Git/commit correlation, AI debugger, Slack/webhook alerts | **Not built** (drawn as the roadmap) |
-| SDKs other than Node | **Not built** |
+| Python SDK: errors, from any framework | **Built** (`sdks/python`) |
+| SDKs for other languages | **Not built** |
 
 ### 2.4 What it is not
 
