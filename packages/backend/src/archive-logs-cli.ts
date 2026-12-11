@@ -35,7 +35,8 @@ async function main() {
   }
 
   const controlDb = new ControlDb(uri);
-  await controlDb.connect();
+  // No index setup: this must work on a full database, which refuses writes but not deletes.
+  await controlDb.connectWithoutSetup();
   try {
     if (dryRun) {
       // The sink is never used by a count.

@@ -297,6 +297,16 @@ BUGBUSTER_CONTROL_DB_URI=... BUGBUSTER_LOG_ARCHIVE_S3_BUCKET=... BUGBUSTER_LOG_A
   pnpm --filter @bugbusterhq/backend archive-logs          # --dry-run only counts
 ```
 
+**Cloudflare R2** works the same way. Create an R2 API token with *Object Read & Write* on the
+bucket, and set:
+
+| Env var | Value |
+|---|---|
+| `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET` | The R2 bucket's name. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_REGION` | `auto` |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | The token's S3 access key id and secret. |
+
 It never changes indexes, so it is safe next to a running backend. **Turning archiving on for a
 database that already holds old logs:** run this first, then deploy. The deploy sets the backstop
 TTL, which deletes lines older than the retention plus the grace days straight away, archived or
