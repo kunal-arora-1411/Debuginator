@@ -40,6 +40,7 @@ To run the whole pipeline locally — SDK → Agent → backend → MongoDB → 
 | Package | What lives there |
 |---|---|
 | [`packages/types`](packages/types) | The wire-format contract shared by every package. Change it carefully — everything depends on it. |
+| [`sdks/python`](sdks/python) | The Python SDK. Its [README](sdks/python/README.md#working-on-the-sdk) says how to run its tests. |
 | [`sdks/contract`](sdks/contract) | What SDKs in every language must agree on, checked by their tests. Partly generated from `packages/types`. |
 | [`packages/sdk-node`](packages/sdk-node) | The SDK inside the user's process: hot path, fingerprinting, the in-process fold, logs. |
 | [`packages/agent`](packages/agent) | The host-local daemon: cross-process merge, compression, retries, circuit breaker, spool. |
