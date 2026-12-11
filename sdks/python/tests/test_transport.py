@@ -95,11 +95,11 @@ def test_exiting_cuts_a_retry_wait_short(monkeypatch):
 
 def test_reads_the_backends_directives():
     headers = {
-        "X-BB-Sample-Directive": '{"error":0.5,"log":1,"span":1}',
+        "X-BB-Sample-Directive": '{"error":0.5,"log":0.1,"span":1}',
         "X-BB-Suppress-Fingerprints": '["fp_1"]',
         "X-BB-Retry-After": "30",
     }
-    assert parse_directives(headers) == Directives(0.5, ("fp_1",), 30.0)
+    assert parse_directives(headers) == Directives(0.5, 0.1, ("fp_1",), 30.0)
 
 
 @pytest.mark.parametrize("value", ["", "{", "null", "-1", '"text"', "[1, null]", "true"])

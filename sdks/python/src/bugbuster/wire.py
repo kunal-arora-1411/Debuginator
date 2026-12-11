@@ -7,6 +7,7 @@ them, so a malformed one is stored wrong or fails the whole request. sdks/contra
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -14,8 +15,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from bugbuster.grouping import DropCounts, Group
+from bugbuster.logs import LogLine
 
 # From the priority ladder in packages/types/src/envelope.ts.
+PRIORITY_DEBUG_LOG = 0
+PRIORITY_INFO_LOG = 1
+PRIORITY_LOG = 3  # warnings and errors
 PRIORITY_EXAMPLE = 2
 PRIORITY_COUNT = 3
 PRIORITY_NEW_ERROR = 9
@@ -41,10 +46,10 @@ class EventText:
 
 @dataclass(frozen=True, slots=True)
 class Record:
-    """One error's count and example, encoded, and how many errors that covers."""
+    """One error's count and example, or one log line, encoded."""
 
     data: bytes
-    errors: int
+    count: int  # how many errors or log lines it covers
 
 
 def build_record(
@@ -94,11 +99,7 @@ def _example_item(group: Group, text: EventText, service: Service, event_id: str
             "type": "message" if example.traceback is None else "exception",
             # Required. Random until the SDK follows requests across services.
             "trace": {"traceId": uuid.uuid4().hex, "spanId": uuid.uuid4().hex[:16]},
-            "service": {
-                "name": service.name,
-                "version": service.release or "0.0.0",
-                "environment": service.environment,
-            },
+            "service": _service(service),
             "source": {"function": source.function, "file": source.file, "line": source.line},
             "error": {
                 "type": text.error_type,
@@ -109,12 +110,55 @@ def _example_item(group: Group, text: EventText, service: Service, event_id: str
     }
 
 
+def _service(service: Service) -> Item:
+    return {
+        "name": service.name,
+        "version": service.release or "0.0.0",
+        "environment": service.environment,
+    }
+
+
+def build_log_record(line: LogLine, sequence: int, service: Service) -> Record:
+    level, priority = _log_level(line.level)
+    item = {
+        "type": "log",
+        "priority": priority,
+        "payload": {
+            "logId": _log_id(line.timestamp, sequence),
+            "timestamp": format_timestamp(line.timestamp),
+            "level": level,
+            "message": line.message,
+            "fields": {"logger": line.logger, **line.fields},
+            "service": _service(service),
+        },
+    }
+    return Record(encode(item), count=1)
+
+
+def _log_level(level: int) -> tuple[str, int]:
+    """BugBuster's name for a `logging` level, and its priority."""
+    if level >= logging.ERROR:
+        return "error", PRIORITY_LOG
+    if level >= logging.WARNING:
+        return "warn", PRIORITY_LOG
+    if level >= logging.INFO:
+        return "info", PRIORITY_INFO_LOG
+    return "debug", PRIORITY_DEBUG_LOG
+
+
+def _log_id(timestamp: float, sequence: int) -> str:
+    """Sorts by time and then by `sequence`, because the dashboard sorts the lines of one
+    millisecond by id. The same format as the Node SDK's (packages/sdk-node/src/worker/log.ts)."""
+    return f"{int(timestamp * 1000):012x}-{sequence % 0x1000000:06x}-{uuid.uuid4().hex[-8:]}"
+
+
 def drops_item(drops: DropCounts) -> Item:
     return {
         "type": "meta",
         "priority": PRIORITY_COUNT,
         "payload": {
-            "droppedBufferFull": 0,  # past the memory cap, errors are grouped, not dropped
+            # Only log lines: past the memory cap, errors are grouped, not dropped.
+            "droppedBufferFull": drops.buffer_full,
             "droppedQuota": drops.unsent,
             "sampledOut": drops.sampled_out,
             "bufferHighWaterBytes": drops.buffer_high_water_bytes,

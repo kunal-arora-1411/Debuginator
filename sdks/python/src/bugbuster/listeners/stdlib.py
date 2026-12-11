@@ -9,21 +9,31 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from typing import Any
 
 from bugbuster.guard import in_log_handlers, is_capturing
-from bugbuster.listeners import LoggedError, OnError, Uninstall, error_being_handled
+from bugbuster.listeners import Logged, OnLogged, Uninstall
 from bugbuster.stack import make_frame
 
+# What every record has. Anything else on one came from the app's `extra`.
+_STANDARD_ATTRIBUTES = frozenset(logging.makeLogRecord({}).__dict__) | {
+    "message",  # these two are added by formatters
+    "asctime",
+    "taskName",  # Python 3.12+
+    "color_message",  # Uvicorn's copy of the message
+}
 
-def install(on_error: OnError) -> Uninstall:
+
+def install(on_logged: OnLogged, level: int) -> Uninstall:
+    """Calls `on_logged` for everything logged at this level or above."""
     original = logging.Logger.callHandlers
 
     def call_handlers(self: logging.Logger, record: logging.LogRecord) -> None:
-        if record.levelno < logging.ERROR or is_capturing():
+        if record.levelno < level or is_capturing():
             return original(self, record)
         # Before the handlers, because one may change the record (QueueHandler drops the error).
         with contextlib.suppress(Exception):
-            on_error(_read(record))
+            on_logged(_read(record))
         with in_log_handlers():
             return original(self, record)
 
@@ -36,7 +46,7 @@ def install(on_error: OnError) -> Uninstall:
     return uninstall
 
 
-def _read(record: logging.LogRecord) -> LoggedError:
+def _read(record: logging.LogRecord) -> Logged:
     error = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
 
     def get_message() -> str:
@@ -45,9 +55,16 @@ def _read(record: logging.LogRecord) -> LoggedError:
         except Exception:  # logger.error("%d", "text") fails to format
             return str(record.msg)
 
-    return LoggedError(
+    def get_fields() -> dict[str, Any]:
+        attributes = record.__dict__.items()
+        return {name: value for name, value in attributes if name not in _STANDARD_ATTRIBUTES}
+
+    return Logged(
+        timestamp=record.created,
+        level=record.levelno,
         logger=record.name,
         get_message=get_message,
-        error=error or error_being_handled(),
+        get_fields=get_fields,
+        error=error,
         frame=make_frame(record.funcName, record.pathname, record.lineno),
     )

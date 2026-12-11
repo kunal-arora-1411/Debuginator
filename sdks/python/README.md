@@ -1,6 +1,6 @@
 # BugBuster SDK for Python
 
-Reports your app's errors to [BugBuster](https://github.com/kunal-arora-1411/Debuginator/blob/main/README.md). One call covers FastAPI, Django, Flask,
+Reports your app's errors, and its logs if you like, to [BugBuster](https://github.com/kunal-arora-1411/Debuginator/blob/main/README.md). One call covers FastAPI, Django, Flask,
 Celery and plain scripts, with no adapter to install for each.
 
 - **Python 3.10 or newer.** No dependencies.
@@ -60,7 +60,7 @@ end a script or a thread.
 | An error that ends a script or a thread | The error, with its traceback |
 | An error logged twice, such as by you and then by the framework | Counted once |
 | An error logged, then wrapped with `raise ... from error` and logged again | Counted as two |
-| Warnings and below | Nothing |
+| Warnings and below | Nothing, unless you [send your logs](#sending-your-logs) |
 | An error that you catch and do not log | Nothing, unless you report it yourself |
 
 Every 5 seconds, the SDK sends how many times each error happened, with one example of it: the
@@ -77,19 +77,45 @@ except PaymentError as error:
 bugbuster.capture_message("Stock is running low")
 ```
 
+## Sending your logs
+
+To also see everything your app logs in the dashboard's Logs page, warnings and ordinary messages
+included:
+
+```python
+bugbuster.init(project="orders-api", capture_logs=True)
+```
+
+| `capture_logs` | What is sent |
+|---|---|
+| `False` (default) | No log lines, only errors |
+| `"ERROR"` | Error lines |
+| `"WARNING"` | Warnings and above |
+| `True` or `"INFO"` | Info and above |
+| `"DEBUG"` | Everything |
+
+- **Each line is sent as it is**, not counted together the way errors are. An error that is logged
+  shows up in both places: as an issue, and as a line.
+- **Extra data comes along:** `logger.info("paid", extra={"order": 42})`, or Loguru's `bind`.
+  Values whose names look secret, such as `password` or `api_key`, are hidden.
+- **Nothing below your app's own level is sent.** Python shows only warnings and above until you
+  change that, for example with `logging.basicConfig(level="INFO")`.
+- **Think about privacy first:** log lines can hold your users' data. See the next section.
+
 ## Privacy
 
 Emails, card numbers, API keys, bearer tokens, and passwords in URLs are hidden before anything is
-sent. The values of variables, request bodies, headers and ordinary log lines are never sent.
+sent; in log lines, so is the part of a URL after the `?`. The values of variables, request bodies
+and headers are never sent. Ordinary log lines are not either, unless you ask for them.
 
 Error messages are sent, and they can contain anything. If yours may hold private data, leave every
-message out; error types and tracebacks are still sent:
+message and log line out; error types and tracebacks are still sent:
 
 ```python
 bugbuster.init(project="clinic-api", include_messages=False)
 ```
 
-Or decide error by error. Return the event, changed or not, or `None` to send nothing. The message
+Or decide error by error (log lines do not go through this). Return the event, changed or not, or `None` to send nothing. The message
 is usually repeated at the end of `stacktrace`:
 
 ```python
@@ -109,8 +135,9 @@ bugbuster.init(project="clinic-api", before_send=before_send)
 | `project` | required | This service's name in the dashboard |
 | `api_key`, `backend_url`, `environment`, `release` | the variables above | |
 | `capture_log_messages` | `False` | `True` also reports errors that are logged without an exception |
+| `capture_logs` | `False` | `True` also [sends your logs](#sending-your-logs) |
 | `ignore_loggers` | none | Logger names to ignore, such as `["celery.beat"]` |
-| `include_messages` | `True` | `False` leaves out every error and log message |
+| `include_messages` | `True` | `False` leaves out every error message and log line |
 | `before_send` | none | Change or drop each error before it is sent |
 | `listen` | `True` | `False` reports only what you capture yourself |
 | `agent_socket_path` | `/var/run/bugbuster/agent.sock` | Where the BugBuster Agent listens, if there is one |
@@ -123,9 +150,10 @@ which happens by itself when your app exits.
 ## What it costs your app
 
 Errors are counted in memory and sent every 5 seconds by a background thread, so your app never
-waits. A repeated error takes about 0.04 ms, and log lines that are not errors cost nothing
-measurable. Memory is capped at 8 MB; past that, new errors are counted together as one issue. If
-BugBuster is down, errors are dropped and counted.
+waits. A repeated error takes about 0.04 ms. Log lines cost nothing measurable, or about 0.01 ms
+each if you send them. Memory is capped at 8 MB for errors, past which new ones are counted together
+as one issue, and at 4 MB for log lines, past which they are dropped and counted. If BugBuster is
+down, both are dropped and counted.
 
 ## Good to know
 
@@ -143,8 +171,8 @@ BugBuster is down, errors are dropped and counted.
 - **Other ASGI servers:** the SDK sends what is left when Uvicorn stops, alone or under Gunicorn.
   Hypercorn, Granian and Daphne are not covered yet, so errors from the last seconds before they
   stop may be lost. Call `bugbuster.flush()` from your app's shutdown handler to send them.
-- **Not built yet:** shipping ordinary logs, linking errors to requests (URL, trace id), and
-  root-cause links between services.
+- **Not built yet:** linking errors and log lines to requests (URL, trace id), and root-cause links
+  between services.
 
 ## Working on the SDK
 
@@ -161,9 +189,10 @@ The tests for forking, Uvicorn, Gunicorn and Celery do not run on Windows; CI ru
 | File | Job |
 |---|---|
 | `client.py` | The public functions, and the client that ties the rest together |
-| `listeners/` | Where errors come from: `logging`, Loguru, and errors nothing catches |
+| `listeners/` | Where errors and log lines come from: `logging`, Loguru, and errors nothing catches |
 | `stack.py` | Reads tracebacks and calculates fingerprints |
 | `grouping.py` | Counts repeats of the same error |
+| `logs.py`, `fields.py` | Hold log lines until they are sent, and make their extra data safe to send |
 | `formatting.py`, `redact.py` | Turn an error into text, with private data taken out |
 | `wire.py` | The format that is sent. Must match [`packages/types`](https://github.com/kunal-arora-1411/Debuginator/blob/main/packages/types) |
 | `transport.py` | Sends it, over HTTPS or through the Agent |

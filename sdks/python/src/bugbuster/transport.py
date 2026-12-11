@@ -33,6 +33,7 @@ class Directives:
     """What the backend asks of the SDK, in its response headers (packages/types/src/headers.ts)."""
 
     error_sample_rate: float = 1.0
+    log_sample_rate: float = 1.0
     suppressed_fingerprints: tuple[str, ...] = ()
     retry_after_seconds: float = 0.0
 
@@ -120,13 +121,14 @@ class HttpTransport:
 
 def parse_directives(headers: Mapping[str, str]) -> Directives:
     """Reads the backend's response headers. Anything malformed is ignored."""
-    sample = _parse_json(headers.get("X-BB-Sample-Directive"))
+    rates = _parse_json(headers.get("X-BB-Sample-Directive"))
+    rates = rates if isinstance(rates, dict) else {}
     suppressed = _parse_json(headers.get("X-BB-Suppress-Fingerprints"))
     retry_after = _parse_json(headers.get("X-BB-Retry-After"))
-    rate = sample.get("error") if isinstance(sample, dict) else None
     fingerprints = suppressed if isinstance(suppressed, list) else []
     return Directives(
-        error_sample_rate=_number(rate, default=1.0),
+        error_sample_rate=_number(rates.get("error"), default=1.0),
+        log_sample_rate=_number(rates.get("log"), default=1.0),
         suppressed_fingerprints=tuple(fp for fp in fingerprints if isinstance(fp, str)),
         retry_after_seconds=_number(retry_after, default=0.0),
     )

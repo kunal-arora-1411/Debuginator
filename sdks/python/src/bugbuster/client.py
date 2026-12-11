@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import itertools
+import logging
 import os
 import random
 import sys
@@ -18,13 +20,15 @@ from traceback import TracebackException
 from urllib.parse import urlsplit
 
 from bugbuster import wire
+from bugbuster.fields import copy_fields
 from bugbuster.formatting import MAX_MESSAGE_CHARS, BeforeSend, format_example
 from bugbuster.grouping import DropCounts, Example, Group, GroupTable
 from bugbuster.guard import capturing, is_capturing
-from bugbuster.listeners import LoggedError, Uninstall
+from bugbuster.listeners import Logged, Uninstall, error_being_handled
 from bugbuster.listeners import loguru as loguru_listener
 from bugbuster.listeners import stdlib as stdlib_listener
 from bugbuster.listeners import uncaught as uncaught_listener
+from bugbuster.logs import MAX_LOG_MESSAGE_CHARS, LogBuffer, LogLine, parse_level, redact_line
 from bugbuster.stack import (
     MAX_FRAMES,
     Frame,
@@ -45,6 +49,7 @@ from bugbuster.workers import call_at_server_stop, call_at_worker_exit
 DEFAULT_AGENT_SOCKET = "/var/run/bugbuster/agent.sock"
 FLUSH_INTERVAL_SECONDS = 5.0
 MAX_BUFFER_BYTES = 8 * 1024 * 1024
+MAX_LOG_BUFFER_BYTES = 4 * 1024 * 1024
 MAX_BATCH_BYTES = 512 * 1024
 # How long the backend's "stop sending me examples of this error" lasts (packages/types).
 SUPPRESSION_SECONDS = 10 * 60
@@ -62,6 +67,7 @@ class Options:
     service: wire.Service
     ignore_loggers: tuple[str, ...] = ()
     capture_log_messages: bool = False
+    log_level: int | None = None  # the lowest level of log line to send, or None for none
     include_messages: bool = True
     before_send: BeforeSend | None = None
     debug: bool = False
@@ -73,16 +79,19 @@ class Client:
         self._transport = transport
         self._listeners: list[Uninstall] = []
         self._stopping = threading.Event()
+        self._log_sequence = itertools.count()
         self._start_fresh()
 
     def _start_fresh(self) -> None:
         """Everything that must not be shared with a parent process. See `after_fork`."""
         self._table = GroupTable(MAX_BUFFER_BYTES)
+        self._logs = LogBuffer(MAX_LOG_BUFFER_BYTES)
         self._thread: threading.Thread | None = None
         self._thread_lock = threading.Lock()
         self._flush_lock = threading.Lock()
         # Set by the backend's directives.
         self._sample_rate = 1.0
+        self._log_sample_rate = 1.0
         self._suppressed_until: dict[str, float] = {}
         self._paused_until = 0.0
 
@@ -90,15 +99,18 @@ class Client:
         """A forked child has its parent's memory but not its threads, and any lock the parent
         held at that moment stays locked for good. Gunicorn and Celery workers are forked.
 
-        Errors waiting in the parent are dropped here, because the parent sends them itself.
+        What is waiting in the parent is dropped here, because the parent sends it itself.
         """
         if not self._stopping.is_set():
             self._stopping = threading.Event()
             self._start_fresh()
 
     def listen(self) -> None:
+        level = logging.ERROR
+        if self._options.log_level is not None:
+            level = min(level, self._options.log_level)
         for listener in (stdlib_listener, loguru_listener):
-            uninstall = listener.install(self.capture_logged)
+            uninstall = listener.install(self.capture_logged, level)
             if uninstall is not None:
                 self._listeners.append(uninstall)
         self._listeners.append(uncaught_listener.install(self.capture_exception))
@@ -111,16 +123,22 @@ class Client:
     def capture_message(self, message: str, caller: Frame | None = None) -> None:
         self._capture(None, frame=caller, get_message=lambda: message)
 
-    def capture_logged(self, logged: LoggedError) -> None:
-        if logged.error is None and not self._options.capture_log_messages:
-            return  # only text: a log line rather than an error, as in the Node SDK
-        if not self._is_ignored(logged.logger):
-            self._capture(
-                logged.error,
-                frame=logged.frame,
-                get_message=logged.get_message,
-                logger=logged.logger,
-            )
+    def capture_logged(self, logged: Logged) -> None:
+        options = self._options
+        if self._is_ignored(logged.logger):
+            return
+        if options.log_level is not None and logged.level >= options.log_level:
+            self._capture_line(logged)
+        if logged.level >= logging.ERROR:
+            error = logged.error if logged.error is not None else error_being_handled()
+            # Without an exception it is only a log line and not an error, as in the Node SDK.
+            if error is not None or options.capture_log_messages:
+                self._capture(
+                    error,
+                    frame=logged.frame,
+                    get_message=logged.get_message,
+                    logger=logged.logger,
+                )
 
     def _is_ignored(self, logger: str) -> bool:
         return any(
@@ -169,11 +187,38 @@ class Client:
         except Exception as problem:
             self._debug(f"could not capture an error: {problem!r}")
 
+    def _capture_line(self, logged: Logged) -> None:
+        if is_capturing() or self._stopping.is_set():
+            return
+        try:
+            with capturing():
+                # Only when asked to: an app that seeds `random` may log between its own draws.
+                if self._log_sample_rate < 1 and random.random() >= self._log_sample_rate:
+                    self._table.add_drops(DropCounts(sampled_out=1))
+                    return
+
+                fields = logged.get_fields()
+                if logged.error is not None:
+                    error = logged.error
+                    fields = {"error": f"{_type_name(error)}: {_message_of(error)}", **fields}
+                line = LogLine(
+                    timestamp=logged.timestamp,
+                    level=logged.level,
+                    logger=logged.logger,
+                    message=logged.get_message()[:MAX_LOG_MESSAGE_CHARS],
+                    fields=copy_fields(fields) if fields else {},
+                )
+                if not self._logs.add(line):
+                    self._table.add_drops(DropCounts(buffer_full=1))
+                self._ensure_thread()
+        except Exception as problem:
+            self._debug(f"could not capture a log line: {problem!r}")
+
     # -- Sending. Runs on the background thread. --
 
     def _ensure_thread(self) -> None:
-        """Starts the background thread, at the first error rather than at `init()`: a server may
-        fork its workers in between, and threads do not survive that."""
+        """Starts the background thread, once there is something to send rather than at `init()`: a
+        server may fork its workers in between, and threads do not survive that."""
         if self._thread is not None and self._thread.is_alive():
             return
         with self._thread_lock:
@@ -221,6 +266,16 @@ class Client:
             return  # the backend asked for a pause; errors keep being counted meanwhile
         groups, drops = self._table.drain()
         records = [record for group in groups if (record := self._build_record(group)) is not None]
+        # Errors go first: they matter more, and an app that is exiting may not wait for the rest.
+        for line in self._logs.drain():
+            # One at a time, so that a strange one (a date in the year 50,000) loses nothing else.
+            try:
+                sequence = next(self._log_sequence)
+                records.append(
+                    wire.build_log_record(redact_line(line), sequence, self._options.service)
+                )
+            except Exception as problem:
+                self._debug(f"could not send a log line: {problem!r}")
         pending = list(wire.split_into_batches(records, MAX_BATCH_BYTES))
         if not pending:
             self._table.add_drops(drops)  # report them along with the next error
@@ -236,7 +291,7 @@ class Client:
                 directives = self._transport.send(payload, self._stopping)
             except TransportError as problem:
                 self._debug(str(problem))
-                lost = DropCounts(unsent=sum(r.errors for batch in pending for r in batch))
+                lost = DropCounts(unsent=sum(r.count for batch in pending for r in batch))
                 if unreported_drops is not None:
                     lost.add(unreported_drops)
                 self._table.add_drops(lost)
@@ -246,6 +301,7 @@ class Client:
             if directives is not None:
                 now = time.monotonic()
                 self._sample_rate = directives.error_sample_rate
+                self._log_sample_rate = directives.log_sample_rate
                 self._paused_until = now + directives.retry_after_seconds
                 for fingerprint in directives.suppressed_fingerprints:
                     self._suppressed_until[fingerprint] = now + SUPPRESSION_SECONDS
@@ -333,6 +389,7 @@ def init(
     release: str | None = None,
     listen: bool = True,
     capture_log_messages: bool = False,
+    capture_logs: bool | str = False,
     ignore_loggers: Iterable[str] = (),
     include_messages: bool = True,
     before_send: BeforeSend | None = None,
@@ -350,11 +407,13 @@ def init(
     listen: report errors the app logs or does not catch. False reports only what you capture
         yourself.
     capture_log_messages: also report what the app logs as an error when there is no exception.
+    capture_logs: also send what the app logs, to read in the dashboard's Logs page. True sends
+        INFO and above; "DEBUG", "INFO", "WARNING" or "ERROR" sends that level and above.
     ignore_loggers: names of loggers to ignore, along with the loggers under them.
-    include_messages: False sends no error or log messages, for apps whose messages may contain
-        private data. Error types and tracebacks (without messages) are still sent.
+    include_messages: False sends no error messages and no log lines, for apps whose messages may
+        contain private data. Error types and tracebacks (without messages) are still sent.
     before_send: called with each error as a dict before it is sent. Return it, changed or not,
-        or return None to not send it.
+        or return None to not send it. Not called for log lines.
     agent_socket_path: where the BugBuster Agent listens, if there is one on this machine.
     debug: print the SDK's own problems, such as a wrong API key, to stderr.
     """
@@ -372,6 +431,11 @@ def init(
             url = _ingest_url(_setting(backend_url, "BUGBUSTER_BACKEND_URL"))
             transport = HttpTransport(url, key)
 
+        log_level = parse_level(capture_logs)
+        if log_level is not None and not include_messages:
+            print("bugbuster: not sending logs, because include_messages is off", file=sys.stderr)
+            log_level = None
+
         service = wire.Service(
             name=project.strip() or "unnamed",
             release=_setting(release, "BUGBUSTER_RELEASE"),
@@ -381,6 +445,7 @@ def init(
             service=service,
             ignore_loggers=tuple(ignore_loggers),
             capture_log_messages=capture_log_messages,
+            log_level=log_level,
             include_messages=include_messages,
             before_send=before_send,
             debug=debug,

@@ -63,11 +63,13 @@ class DropCounts:
     """What could not be reported, so partial counts are never passed off as complete."""
 
     unsent: int = 0
+    buffer_full: int = 0
     sampled_out: int = 0
     buffer_high_water_bytes: int = 0
 
     def add(self, other: DropCounts) -> None:
         self.unsent += other.unsent
+        self.buffer_full += other.buffer_full
         self.sampled_out += other.sampled_out
         self.buffer_high_water_bytes = max(
             self.buffer_high_water_bytes, other.buffer_high_water_bytes

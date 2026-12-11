@@ -6,6 +6,7 @@ bugbuster.init(project="orders-api")  # reads BUGBUSTER_API_KEY and BUGBUSTER_BA
 
 From then on, every exception the app logs (through `logging` or Loguru) or does not catch is
 reported. FastAPI, Django, Flask and Celery log their unhandled errors, so this covers them too.
+`init(capture_logs=True)` also sends the app's ordinary log lines.
 """
 
 from bugbuster._version import __version__

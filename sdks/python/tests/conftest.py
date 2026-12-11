@@ -43,6 +43,10 @@ class FakeTransport:
         return self._items("exemplar")
 
     @property
+    def logs(self) -> list[dict[str, Any]]:
+        return self._items("log")
+
+    @property
     def drops(self) -> list[dict[str, Any]]:
         return self._items("meta")
 
