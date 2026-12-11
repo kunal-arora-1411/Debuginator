@@ -140,7 +140,7 @@ export class ControlDb {
   async resolveApiKey(apiKey: string): Promise<ResolvedOrg | undefined> {
     const key = await this.keys().findOne(
       { keyHash: hashApiKey(apiKey), revokedAt: { $exists: false } },
-      { projection: { keyId: 1, orgId: 1 } },
+      { projection: { keyId: 1, orgId: 1, name: 1 } },
     );
     if (!key) return undefined;
     const org = await this.orgs().findOne({ orgId: key.orgId });
@@ -149,6 +149,8 @@ export class ControlDb {
       orgId: org.orgId,
       dbName: org.dbName,
       keyId: key.keyId,
+      ...(org.name ? { orgName: org.name } : {}),
+      ...(key.name ? { keyName: key.name } : {}),
       ...(org.logRetentionDays !== undefined ? { logRetentionDays: org.logRetentionDays } : {}),
       ...(org.disabled ? { disabled: true } : {}),
     };

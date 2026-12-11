@@ -15,8 +15,31 @@ pnpm dev
 
 Or simply open `src/index.html` directly in a browser — it's a single self-contained file with no
 build step. Either way, enter the backend URL and an API key (stored only in that browser's
-`localStorage`, never sent anywhere but the backend you point it at). **Settings** changes them
-later, and the theme switch offers System, Light and Dark.
+`localStorage`, never sent anywhere but the backend you point it at). The theme switch offers
+System, Light and Dark.
+
+## Applications
+
+Each key you add is saved as an **application**: one organization on one backend, named after the
+organization (`GET /whoami`). The name shows in the sidebar, the phone bar and the browser tab's
+title (`Issues · Acme Checkout — BugBuster`), so it is always clear whose data is on screen.
+
+- **Switching:** click the app's name at the top of the sidebar for the list of saved apps; picking
+  one shows it at once. On a phone, tap the app's name in the top bar. Each tab remembers its own
+  app (`sessionStorage`), so two tabs can show two apps.
+- **Adding:** *Add application* in that menu, or in **Settings**. The key is checked with its
+  backend before it is saved, so a mistyped, revoked or disabled key is never stored. Adding another
+  key of an org that is already saved replaces that entry's key instead of listing the org twice.
+- **Managing:** **Settings** lists every saved app with its host and the last characters of its key.
+  *Rename* gives an app a local name (empty goes back to the org's name), *Remove* forgets one, and
+  *Forget all* forgets every saved key in this browser. An app whose key has since been revoked, or
+  whose org was disabled, is marked in the list.
+- On a switch, everything the previous app loaded is cleared at once and its late answers are
+  dropped, so one app's data never shows under another's name. Its service, environment and request
+  filters are cleared; the time range, levels and count filter stay.
+- The list lives only in this browser (`localStorage`). A key saved by an older version of the
+  dashboard becomes the first app automatically. A backend from before `/whoami` still works: the
+  key is checked against `/issues` and the app is named after its host.
 
 ## Issues view
 

@@ -114,6 +114,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     servers: [{ url: "http://localhost:8080", description: "Local development" }],
     security: [{ bearerAuth: [] }],
     tags: [
+      { name: "Organization", description: "Which organization an API key belongs to." },
       { name: "Issues", description: "Folded errors: one issue per fingerprint." },
       { name: "Logs", description: "Application log lines, stored one by one." },
       { name: "Ingest", description: "Where the SDK and Agent send data." },
@@ -122,6 +123,38 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: "Meta", description: "This API description." },
     ],
     paths: {
+      "/whoami": {
+        get: {
+          tags: ["Organization"],
+          operationId: "whoami",
+          summary: "The organization and key an API key belongs to",
+          description:
+            "Lets a client check a key and show which organization it is looking at. The " +
+            "dashboard calls it when a key is added, and names the saved key after the organization.",
+          responses: {
+            "200": json(
+              {
+                type: "object",
+                required: ["orgId", "orgName"],
+                properties: {
+                  orgId: { type: "string", description: "The organization's id." },
+                  orgName: {
+                    type: "string",
+                    description: "The organization's display name, as set on the admin page.",
+                  },
+                  keyName: {
+                    type: "string",
+                    description: "The name of the key the request was made with.",
+                  },
+                },
+              },
+              "The key's organization.",
+            ),
+            "401": unauthorized,
+            "403": orgDisabled,
+          },
+        },
+      },
       "/issues": {
         get: {
           tags: ["Issues"],
