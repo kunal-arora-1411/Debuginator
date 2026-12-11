@@ -1,6 +1,6 @@
 # BugBuster SDK for Python
 
-Reports your app's errors to [BugBuster](../../README.md). One call covers FastAPI, Django, Flask,
+Reports your app's errors to [BugBuster](https://github.com/kunal-arora-1411/Debuginator/blob/main/README.md). One call covers FastAPI, Django, Flask,
 Celery and plain scripts, with no adapter to install for each.
 
 - **Python 3.10 or newer.** No dependencies.
@@ -8,10 +8,10 @@ Celery and plain scripts, with no adapter to install for each.
 
 ## Set it up
 
-Install it. Until it is on PyPI, from this repository:
+Install it:
 
 ```bash
-pip install "bugbuster-sdk @ git+https://github.com/kunal-arora-1411/Debuginator#subdirectory=sdks/python"
+pip install bugbuster-sdk
 ```
 
 Call `init` once at startup, **after** your app sets up its logging:
@@ -162,8 +162,22 @@ The tests for forking, Gunicorn and Celery workers do not run on Windows; CI run
 | `stack.py` | Reads tracebacks and calculates fingerprints |
 | `grouping.py` | Counts repeats of the same error |
 | `formatting.py`, `redact.py` | Turn an error into text, with private data taken out |
-| `wire.py` | The format that is sent. Must match [`packages/types`](../../packages/types) |
+| `wire.py` | The format that is sent. Must match [`packages/types`](https://github.com/kunal-arora-1411/Debuginator/blob/main/packages/types) |
 | `transport.py` | Sends it, over HTTPS or through the Agent |
 | `workers.py` | Sends what is left when a multiprocessing or Celery worker ends |
 
-Rules shared with the other SDKs are in [`sdks/contract`](../contract).
+Rules shared with the other SDKs are in [`sdks/contract`](https://github.com/kunal-arora-1411/Debuginator/blob/main/sdks/contract).
+
+## Releasing
+
+1. Change the version in `src/bugbuster/_version.py`, and merge that to `main`.
+2. Tag that commit `python-v` plus the version, and push the tag:
+
+   ```bash
+   git tag python-v0.1.0
+   git push origin python-v0.1.0
+   ```
+
+The [publish workflow](https://github.com/kunal-arora-1411/Debuginator/blob/main/.github/workflows/publish-python.yml)
+checks that the tag matches the version, runs the tests, builds the package and publishes it to
+PyPI as `bugbuster-sdk`.
