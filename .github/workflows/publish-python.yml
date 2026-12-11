@@ -1,0 +1,62 @@
+name: Publish the Python SDK
+
+# Publishes sdks/python to PyPI as `bugbuster-sdk`, when a tag such as `python-v0.1.0` is pushed.
+# The tag must match the version in sdks/python/src/bugbuster/_version.py.
+#
+# There is no PyPI token: PyPI trusts this workflow directly ("Trusted Publishing"). It is set up
+# once on pypi.org, for this repository, this file and the `pypi` environment.
+
+on:
+  push:
+    tags: ["python-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Check the tag matches the version
+        run: |
+          version=$(uv run --no-project python -c 'exec(open("src/bugbuster/_version.py").read()); print(__version__)')
+          if [ "python-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME, but _version.py says $version" >&2
+            exit 1
+          fi
+
+      - run: uv sync --locked
+
+      - run: uv run pytest
+
+      - run: uv build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: sdks/python/dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/bugbuster-sdk
+    permissions:
+      id-token: write # lets PyPI check that this workflow is the one it trusts
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
