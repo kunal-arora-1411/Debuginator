@@ -1,0 +1,150 @@
+# BugBuster SDK for Python
+
+Reports your app's errors to [BugBuster](../../README.md). One call covers FastAPI, Django, Flask,
+Celery and plain scripts, with no adapter to install for each.
+
+- **Python 3.10 or newer.** No dependencies.
+- Uses the same backend, Agent, dashboard and email alerts as the Node SDK.
+
+## Set it up
+
+Install it. Until it is on PyPI, from this repository:
+
+```bash
+pip install "bugbuster-sdk @ git+https://github.com/kunal-arora-1411/Debuginator#subdirectory=sdks/python"
+```
+
+Call `init` once at startup, **after** your app sets up its logging:
+
+```python
+import bugbuster
+
+bugbuster.init(project="orders-api")
+```
+
+| Framework | Where to put it |
+|---|---|
+| FastAPI, Flask | Where you create `app` |
+| Django | The end of `settings.py`, after `LOGGING` |
+| Celery | Where you create the Celery app |
+
+Then set these on the server:
+
+| Variable | |
+|---|---|
+| `BUGBUSTER_API_KEY` | Your organization's API key. **Without it, nothing is reported**, so leave it unset on your own machine and in tests. |
+| `BUGBUSTER_BACKEND_URL` | Your BugBuster address, such as `https://bugbuster.example.com` |
+| `BUGBUSTER_ENVIRONMENT` | Optional; `production` by default |
+| `BUGBUSTER_RELEASE` | Optional; your version or commit |
+
+To check that it works, run this somewhere in your app, and look in the dashboard a few seconds
+later. If nothing is there, pass `debug=True` to `init` to see why.
+
+```python
+import logging
+
+logging.getLogger(__name__).error("Testing BugBuster")
+```
+
+## What gets reported
+
+Python frameworks log the errors your code does not handle, so the SDK listens to the logs, both
+Python's own `logging` and [Loguru](https://github.com/Delgan/loguru).
+
+| In your app | What you see |
+|---|---|
+| `logger.exception("...")`, or an unhandled error in a framework | The error, with its traceback |
+| `logger.error("...")` inside an `except` block | The same |
+| `logger.error("...")` anywhere else | The message, grouped by the line that logged it |
+| An error logged twice, such as by you and then by the framework | Counted once |
+| Warnings and below | Nothing |
+| An error that is never logged | Nothing, unless you report it yourself |
+
+To report one yourself:
+
+```python
+try:
+    charge(order)
+except PaymentError as error:
+    bugbuster.capture_exception(error)
+
+bugbuster.capture_message("Stock is running low")
+```
+
+## Privacy
+
+Emails, card numbers, API keys, bearer tokens, and passwords in URLs are hidden before anything is
+sent. The values of variables, request bodies, headers and ordinary log lines are never sent.
+
+Error messages are sent, and they can contain anything. If yours may hold private data, leave every
+message out; error types and tracebacks are still sent:
+
+```python
+bugbuster.init(project="clinic-api", include_messages=False)
+```
+
+Or decide error by error. Return the event, changed or not, or `None` to send nothing. The message
+is usually repeated at the end of `stacktrace`:
+
+```python
+def before_send(event):
+    if event["type"] == "myapp.PatientError":
+        return None
+    return event
+
+
+bugbuster.init(project="clinic-api", before_send=before_send)
+```
+
+## Options
+
+| `init` option | Default | |
+|---|---|---|
+| `project` | required | This service's name in the dashboard |
+| `api_key`, `backend_url`, `environment`, `release` | the variables above | |
+| `ignore_loggers` | none | Logger names to ignore, such as `["celery.beat"]` |
+| `include_messages` | `True` | `False` leaves out every error and log message |
+| `before_send` | none | Change or drop each error before it is sent |
+| `listen` | `True` | `False` reports only what you capture yourself |
+| `agent_socket_path` | `/var/run/bugbuster/agent.sock` | Where the BugBuster Agent listens, if there is one |
+| `debug` | `False` | Print the SDK's own problems to stderr |
+
+There are two more functions: `bugbuster.flush()` sends everything now, for serverless functions;
+and `bugbuster.shutdown()` does the same and stops, which happens by itself when your app exits.
+
+## What it costs your app
+
+Errors are counted in memory and sent every 5 seconds by a background thread, so your app never
+waits. A repeated error takes about 0.04 ms, and log lines that are not errors cost nothing
+measurable. Memory is capped at 8 MB. If BugBuster is down, errors are dropped and counted.
+
+## Good to know
+
+- **Loguru:** `logger.remove()` removes the SDK's listener as well, so call `init` after it.
+- **uWSGI:** start it with `--enable-threads`, or the background thread cannot run.
+- **Not built yet:** shipping ordinary logs, linking errors to requests (URL, trace id), and
+  root-cause links between services.
+
+## Working on the SDK
+
+With [uv](https://docs.astral.sh/uv/) installed, from `sdks/python`:
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+```
+
+The tests for forking and Gunicorn do not run on Windows; CI runs them.
+
+| File | Job |
+|---|---|
+| `client.py` | The public functions, and the client that ties the rest together |
+| `listeners/` | Where errors come from: `logging` and Loguru |
+| `stack.py` | Reads tracebacks and calculates fingerprints |
+| `grouping.py` | Counts repeats of the same error |
+| `formatting.py`, `redact.py` | Turn an error into text, with private data taken out |
+| `wire.py` | The format that is sent. Must match [`packages/types`](../../packages/types) |
+| `transport.py` | Sends it, over HTTPS or through the Agent |
+
+Rules shared with the other SDKs are in [`sdks/contract`](../contract).
