@@ -6,6 +6,7 @@ import gc
 import json
 import logging
 import threading
+import time
 import weakref
 
 import pytest
@@ -320,6 +321,31 @@ class TestSending:
         capture()
         bugbuster.flush()
         assert len(sent.counts) == 1
+
+    def test_flush_does_not_wait_for_a_slow_backend(self, start, monkeypatch):
+        sent = start()
+        backend_answers = threading.Event()
+        send = sent.send
+
+        def slow_send(payload: bytes, exiting: threading.Event) -> Directives | None:
+            backend_answers.wait(30)
+            return send(payload, exiting)
+
+        monkeypatch.setattr(sent, "send", slow_send)
+        capture()
+        started = time.monotonic()
+        for _ in range(5):
+            bugbuster.flush(timeout=0.1)
+        assert time.monotonic() - started < 5
+
+        # Only one thread is left waiting for the backend, however often flush is called.
+        time.sleep(0.5)
+        names = [thread.name for thread in threading.enumerate()]
+        assert names.count("bugbuster-flush") == 1
+
+        # The error is not lost: it is sent once the backend answers.
+        backend_answers.set()
+        assert sent.wait_for_example()["error"]["message"] == "it broke"
 
     def test_sends_by_itself(self, start, monkeypatch):
         monkeypatch.setattr(client_module, "FLUSH_INTERVAL_SECONDS", 0.05)

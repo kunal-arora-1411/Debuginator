@@ -23,7 +23,9 @@ def install(on_error: OnError) -> Uninstall | None:
     def sink(message: Any) -> None:
         # In a `logging` handler: the app forwards `logging` to Loguru, and we have seen this one.
         if not is_capturing() and not is_in_log_handlers():
-            on_error(_read(message.record))
+            # Otherwise Loguru would print our own mistakes to stderr.
+            with contextlib.suppress(Exception):
+                on_error(_read(message.record))
 
     sink_id = logger.add(
         sink,

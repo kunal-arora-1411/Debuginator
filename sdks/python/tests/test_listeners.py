@@ -12,6 +12,7 @@ import sys
 import threading
 
 import bugbuster
+from bugbuster.listeners import loguru as loguru_listener
 
 
 def fail() -> None:
@@ -257,6 +258,17 @@ class TestLoguru:
         stdlib_logger.error("text only")
         bugbuster.flush()
         assert [count["count"] for count in sent.counts] == [1]
+
+    def test_prints_nothing_if_the_listener_itself_fails(self, start, monkeypatch, capfd):
+        from loguru import logger
+
+        def broken(record: object) -> None:
+            raise RuntimeError("a bug in the SDK")
+
+        start()
+        monkeypatch.setattr(loguru_listener, "_read", broken)
+        logger.error("hello")
+        assert "a bug in the SDK" not in capfd.readouterr().err
 
     def test_survives_the_app_removing_every_sink(self, start):
         from loguru import logger
