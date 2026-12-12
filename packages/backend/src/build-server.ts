@@ -954,10 +954,14 @@ export function registerRoutes(
 
   // ---- Deploys -------------------------------------------------------------------------------
   const CreateDeployBodySchema = z.object({
-    version: z.string().trim().min(1),
-    commitSha: z.string().trim().min(1),
-    deployedAt: z.string().datetime().optional(),
-  });
+  version: z.string().trim().min(1),
+  commitSha: z.string().trim().min(1),
+  deployedAt: z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value).toISOString())
+    .optional(),
+});
 
   // Create deployment
 
