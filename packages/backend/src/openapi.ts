@@ -116,6 +116,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     tags: [
       { name: "Issues", description: "Folded errors: one issue per fingerprint." },
       { name: "Logs", description: "Application log lines, stored one by one." },
+      { name: "Deploys", description: "Deployment history for an organization." },
       { name: "Ingest", description: "Where the SDK and Agent send data." },
       { name: "Admin", description: "Operator-only: needs the backend's admin token." },
       { name: "Internal", description: "For schedulers: needs the backend's cron secret." },
@@ -390,6 +391,114 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             ),
             "401": unauthorized,
             "403": orgDisabled,
+          },
+        },
+      },
+      "/deploys": {
+        get: {
+          tags: ["Deploys"],
+          operationId: "listDeploys",
+          summary: "List deployments, newest first",
+          parameters: [
+            {
+              name: "limit",
+              in: "query",
+              required: false,
+              description: "Maximum deployments to return. Values above 200 are capped at 200.",
+              schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+            },
+          ],
+          responses: {
+            "200": json(
+              {
+                type: "object",
+                required: ["deploys"],
+                properties: {
+                  deploys: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["version", "commitSha", "deployedAt"],
+                      properties: {
+                        version: { type: "string" },
+                        commitSha: { type: "string" },
+                        deployedAt: { type: "string", format: "date-time" },
+                      },
+                    },
+                  },
+                },
+              },
+              "The organization's deployments, newest first.",
+            ),
+            "401": unauthorized,
+            "403": orgDisabled,
+          },
+        },
+        post: {
+          tags: ["Deploys"],
+          operationId: "createDeploy",
+          summary: "Record a deployment",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["version", "commitSha"],
+                  properties: {
+                    version: {
+                      type: "string",
+                      minLength: 1,
+                      description:
+                        "Deployment version. Leading and trailing whitespace is trimmed.",
+                    },
+                    commitSha: {
+                      type: "string",
+                      minLength: 1,
+                      description: "Git commit SHA. Leading and trailing whitespace is trimmed.",
+                    },
+                    deployedAt: {
+                      type: "string",
+                      format: "date-time",
+                      description:
+                        "Deployment timestamp. Defaults to the current time when omitted.",
+                    },
+                  },
+                },
+                example: {
+                  version: "1.2.0",
+                  commitSha: "abc123def456",
+                  deployedAt: "2026-12-12T08:00:00.000Z",
+                },
+              },
+            },
+          },
+          responses: {
+            "201": json(
+              {
+                type: "object",
+                required: ["deploy"],
+                properties: {
+                  deploy: {
+                    type: "object",
+                    required: ["version", "commitSha", "deployedAt"],
+                    properties: {
+                      version: { type: "string" },
+                      commitSha: { type: "string" },
+                      deployedAt: { type: "string", format: "date-time" },
+                    },
+                  },
+                },
+              },
+              "Deployment recorded successfully.",
+            ),
+            "400": errorResponse("The deployment payload is invalid.", "Invalid deploy payload"),
+            "401": unauthorized,
+            "403": orgDisabled,
+            "409": errorResponse(
+              "A deployment with this version already exists.",
+              "Deployment version already exists",
+            ),
           },
         },
       },

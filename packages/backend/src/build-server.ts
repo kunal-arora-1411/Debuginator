@@ -38,7 +38,7 @@ import { computeDirectives } from "./directives.js";
 import { buildOpenApiDocument, SWAGGER_UI_HTML } from "./openapi.js";
 import { z } from "zod";
 
-import { getDeploy, listDeploys, recordDeploy } from "./db/collections/deploys.js";
+import { listDeploys, recordDeploy } from "./db/collections/deploys.js";
 
 const CONFIG_VERSION = 1;
 const DEFAULT_ISSUES_LIMIT = 50;
@@ -952,6 +952,70 @@ export function registerRoutes(
   app.get("/internal/alerts/run", runAlerts);
   app.post("/internal/alerts/run", runAlerts);
 
+  // ---- Deploys -------------------------------------------------------------------------------
+  const CreateDeployBodySchema = z.object({
+    version: z.string().trim().min(1),
+    commitSha: z.string().trim().min(1),
+    deployedAt: z.string().datetime().optional(),
+  });
+
+  // Create deployment
+  app.post<{ Body: unknown }>("/deploys", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+
+    const parsed = CreateDeployBodySchema.safeParse(request.body ?? {});
+
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: "Invalid deploy payload",
+        details: parsed.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    const db = await tenants.forOrgDb(org.dbName, org);
+
+    const deploy = {
+      version: parsed.data.version,
+      commitSha: parsed.data.commitSha,
+      deployedAt: parsed.data.deployedAt ?? new Date().toISOString(),
+    };
+
+    try {
+      await recordDeploy(db, deploy);
+
+      return reply.code(201).send({ deploy });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+        return reply.code(409).send({
+          error: "Deployment version already exists",
+          version: deploy.version,
+        });
+      }
+
+      throw error;
+    }
+  });
+
+  // List deployments
+  app.get<{ Querystring: { limit?: string } }>("/deploys", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+
+    const requestedLimit = Number(request.query.limit);
+
+    const limit =
+      Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 200) : 50;
+
+    const db = await tenants.forOrgDb(org.dbName, org);
+    const deploys = await listDeploys(db, limit);
+
+    return reply.send({ deploys });
+  });
+
   return { notifier };
 }
 
@@ -996,74 +1060,4 @@ export function buildServer(
   overrides: { mailer?: Mailer } = {},
 ): FastifyInstance {
   return createServer(config, controlDb, overrides).app;
-}
-
-export function registerRoute(
-  app: FastifyInstance,
-  controlDb: ControlDb,
-  options: RouteOptions = {},
-): { notifier?: AlertNotifier } {
-  const tenants = new TenantDbResolver(controlDb.getClient(), {
-    logRetentionDays: options.logRetentionDays,
-  });
-  const mailer =
-    options.mailer ??
-    (options.alerts
-      ? new BrevoMailer({
-          apiKey: options.alerts.brevoApiKey,
-          from: options.alerts.from,
-          fromName: options.alerts.fromName,
-        })
-      : undefined);
-  const notifier = mailer
-    ? new AlertNotifier(controlDb, mailer, {
-        dashboardUrl: options.alerts?.dashboardUrl,
-        maxEmailsPerHour: options.alerts?.maxEmailsPerHour ?? 10,
-      })
-    : undefined;
-
-  const CreateDeployBodySchema = z.object({
-    version: z.string().trim().min(1),
-    commitSha: z.string().trim().min(1),
-    environment: z.string().trim().min(1).optional(),
-    deployedAt: z.string().trim().min(1).optional(),
-  });
-
-  app.post<{ Body: unknown }>("/deploys", async (request, reply) => {
-    const org = await requireOrg(request, reply, controlDb);
-    if (!org) return;
-
-    const parsed = CreateDeployBodySchema.safeParse(request.body ?? {});
-    if (!parsed.success) {
-      await reply.code(400).send({
-        error: parsed.error.issues[0]?.message ?? "invalid deploy payload",
-      });
-      return;
-    }
-
-    const db = await tenants.forOrgDb(org.dbName, org);
-    const deploy = {
-      version: parsed.data.version,
-      commitSha: parsed.data.commitSha,
-      deployedAt: parsed.data.deployedAt ?? new Date().toISOString(),
-    };
-
-    await recordDeploy(db, deploy);
-    await reply.code(201).send(deploy);
-  });
-
-  app.get<{ Querystring: { limit?: string } }>("/deploys", async (request, reply) => {
-    const org = await requireOrg(request, reply, controlDb);
-    if (!org) return;
-
-    const requestedLimit = Number(request.query.limit);
-    const limit =
-      Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 200) : 50;
-
-    const db = await tenants.forOrgDb(org.dbName, org);
-    const deploys = await listDeploys(db, limit);
-    await reply.send({ deploys });
-  });
-
-  return { notifier };
 }
