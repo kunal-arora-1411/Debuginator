@@ -30,6 +30,10 @@
       "description": "Application log lines, stored one by one."
     },
     {
+      "name": "Deploys",
+      "description": "Deployment history for an organization."
+    },
+    {
       "name": "Ingest",
       "description": "Where the SDK and Agent send data."
     },
@@ -774,6 +778,227 @@
                 },
                 "example": {
                   "error": "organization is disabled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/deploys": {
+      "get": {
+        "tags": [
+          "Deploys"
+        ],
+        "operationId": "listDeploys",
+        "summary": "List deployments, newest first",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum deployments to return. Values above 200 are capped at 200.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization's deployments, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deploys"
+                  ],
+                  "properties": {
+                    "deploys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "commitSha",
+                          "deployedAt"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "commitSha": {
+                            "type": "string"
+                          },
+                          "deployedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid api key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization has been disabled by an operator. Nothing to retry; ask them to enable it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "organization is disabled"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Deploys"
+        ],
+        "operationId": "createDeploy",
+        "summary": "Record a deployment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "commitSha"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Deployment version. Leading and trailing whitespace is trimmed."
+                  },
+                  "commitSha": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Git commit SHA. Leading and trailing whitespace is trimmed."
+                  },
+                  "deployedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Deployment timestamp. Defaults to the current time when omitted."
+                  }
+                }
+              },
+              "example": {
+                "version": "1.2.0",
+                "commitSha": "abc123def456",
+                "deployedAt": "2026-12-12T08:00:00.000Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Deployment recorded successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deploy"
+                  ],
+                  "properties": {
+                    "deploy": {
+                      "type": "object",
+                      "required": [
+                        "version",
+                        "commitSha",
+                        "deployedAt"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "string"
+                        },
+                        "commitSha": {
+                          "type": "string"
+                        },
+                        "deployedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The deployment payload is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Invalid deploy payload"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid api key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization has been disabled by an operator. Nothing to retry; ask them to enable it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "organization is disabled"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A deployment with this version already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Deployment version already exists"
                 }
               }
             }
