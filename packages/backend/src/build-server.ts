@@ -960,6 +960,7 @@ export function registerRoutes(
   });
 
   // Create deployment
+
   app.post<{ Body: unknown }>("/deploys", async (request, reply) => {
     const org = await requireOrg(request, reply, controlDb);
     if (!org) return;
@@ -985,7 +986,14 @@ export function registerRoutes(
     };
 
     try {
-      await recordDeploy(db, deploy);
+      const inserted = await recordDeploy(db, deploy);
+
+      if (!inserted) {
+        return reply.code(409).send({
+          error: "Deployment version already exists",
+          version: deploy.version,
+        });
+      }
 
       return reply.code(201).send({ deploy });
     } catch (error) {
@@ -999,7 +1007,6 @@ export function registerRoutes(
       throw error;
     }
   });
-
   // List deployments
   app.get<{ Querystring: { limit?: string } }>("/deploys", async (request, reply) => {
     const org = await requireOrg(request, reply, controlDb);
