@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { zstdDecompressSync } from "node:zlib";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import rateLimit from "@fastify/rate-limit";
 import {
   MAX_ALERT_RECIPIENTS,
   OrgAlertsSchema,
@@ -21,6 +22,8 @@ import { extractBearerToken, forgetOrg, noteKeyUse, resolveOrgForRequest } from 
 import { processEnvelope } from "./ingest/processor.js";
 import { AlertNotifier } from "./alerts/notifier.js";
 import { BrevoMailer, type Mailer } from "./alerts/brevo.js";
+import { LogArchiver, type ArchiveSink } from "./archive/log-archiver.js";
+import { S3ArchiveSink } from "./archive/s3-sink.js";
 import {
   decodeIssuesCursor,
   getIssue,
@@ -204,18 +207,40 @@ export interface RouteOptions {
   adminToken?: string;
   alerts?: BackendConfig["alerts"];
   cronSecret?: string;
+  logArchive?: BackendConfig["logArchive"];
   /** Replaces the Brevo mailer, for tests. */
   mailer?: Mailer;
+  /** Replaces the S3 archive, for tests. Needs `logArchive` too, for its grace days and prefix. */
+  archiveSink?: ArchiveSink;
 }
+
+/**
+ * How long one `/internal/logs/archive` call keeps starting new hours. Under Vercel's 300 s default
+ * function limit, with room to finish the hour in progress; what is left waits for the next call.
+ */
+const ARCHIVE_ROUTE_BUDGET_MS = 200_000;
+
+/** Calls per minute, per client address, to the scheduler routes (alerts and archive). */
+const CRON_ROUTE_MAX_PER_MINUTE = 10;
 
 export function registerRoutes(
   app: FastifyInstance,
   controlDb: ControlDb,
   options: RouteOptions = {},
-): { notifier?: AlertNotifier } {
+): { notifier?: AlertNotifier; archiver?: LogArchiver } {
   const tenants = new TenantDbResolver(controlDb.getClient(), {
     logRetentionDays: options.logRetentionDays,
+    logArchiveGraceDays: options.logArchive?.graceDays,
   });
+  const archiveSink =
+    options.archiveSink ?? (options.logArchive ? new S3ArchiveSink(options.logArchive) : undefined);
+  const archiver =
+    options.logArchive && archiveSink
+      ? new LogArchiver(controlDb, archiveSink, {
+          defaultRetentionDays: options.logRetentionDays,
+          prefix: options.logArchive.prefix,
+        })
+      : undefined;
   const mailer =
     options.mailer ??
     (options.alerts
@@ -783,6 +808,18 @@ export function registerRoutes(
     }
   });
 
+  // Which org (and which of its keys) a key belongs to. The dashboard calls it when a key is added,
+  // to label the saved key with its org's name and to check the key before saving it.
+  app.get("/whoami", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+    await reply.send({
+      orgId: org.orgId,
+      orgName: org.orgName ?? org.orgId,
+      ...(org.keyName ? { keyName: org.keyName } : {}),
+    });
+  });
+
   app.get<{ Querystring: { limit?: string; cursor?: string; service?: string } }>(
     "/issues",
     async (request, reply) => {
@@ -933,38 +970,41 @@ export function registerRoutes(
   // alerts normally go out right after the ingest that created the issue, and this catches any
   // that had to wait (the hourly cap, a failed send). GET too, because that is what Vercel Cron
   // sends. Off (404) without a secret.
-  const runAlerts = async (request: FastifyRequest, reply: FastifyReply) => {
+  /** Answers 404 (no secret configured) or 401 (wrong secret) itself; true when authorized. */
+  const cronAuthorized = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!options.cronSecret) {
       await reply.code(404).send({ error: "not found" });
-      return;
+      return false;
     }
     const given = extractBearerToken(request.headers.authorization);
     if (!given || !tokensMatch(given, options.cronSecret)) {
       await reply.code(401).send({ error: "invalid cron secret" });
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const runAlerts = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(await cronAuthorized(request, reply))) return;
     if (!notifier) {
       await reply.send({ configured: false, orgs: 0, emails: 0, alerted: 0, errors: 0 });
       return;
     }
     await reply.send({ configured: true, ...(await notifier.runAll()) });
   };
-  app.get("/internal/alerts/run", runAlerts);
-  app.post("/internal/alerts/run", runAlerts);
 
-  // ---- Deploys -------------------------------------------------------------------------------
+// ---- Deploys -------------------------------------------------------------------------------
   const CreateDeployBodySchema = z.object({
-  version: z.string().trim().min(1),
-  commitSha: z.string().trim().min(1),
-  deployedAt: z
-    .string()
-    .datetime({ offset: true })
-    .transform((value) => new Date(value).toISOString())
-    .optional(),
-});
+    version: z.string().trim().min(1),
+    commitSha: z.string().trim().min(1),
+    deployedAt: z
+      .string()
+      .datetime({ offset: true })
+      .transform((value) => new Date(value).toISOString())
+      .optional(),
+  });
 
   // Create deployment
-
   app.post<{ Body: unknown }>("/deploys", async (request, reply) => {
     const org = await requireOrg(request, reply, controlDb);
     if (!org) return;
@@ -1011,6 +1051,7 @@ export function registerRoutes(
       throw error;
     }
   });
+
   // List deployments
   app.get<{ Querystring: { limit?: string } }>("/deploys", async (request, reply) => {
     const org = await requireOrg(request, reply, controlDb);
@@ -1027,7 +1068,38 @@ export function registerRoutes(
     return reply.send({ deploys });
   });
 
-  return { notifier };
+  // ---- Log archive: the scheduler's entry point -------------------------------------------------
+
+  // Uploads every org's expired log lines to S3 and deletes them from MongoDB (see
+  // archive/log-archiver.ts). Time-limited: `done: false` means lines are left for the next call.
+  // Failures are reported per org and logged; the lines stay in MongoDB until a later call
+  // succeeds, or until the TTL backstop.
+  const runArchive = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(await cronAuthorized(request, reply))) return;
+    if (!archiver) {
+      await reply.send({ configured: false, orgs: 0, hours: 0, lines: 0, errors: [], done: true });
+      return;
+    }
+    const result = await archiver.run({ deadline: Date.now() + ARCHIVE_ROUTE_BUDGET_MS });
+    for (const e of result.errors) {
+      console.error(`log archive failed for org ${e.orgId}: ${e.message}`);
+    }
+    await reply.send({ configured: true, ...result });
+  };
+
+  // The scheduler routes, rate-limited: a scheduler calls them a few times a day, and each call can
+  // run for minutes (an archive run reads, uploads and deletes for up to ARCHIVE_ROUTE_BUDGET_MS),
+  // so a caller repeating them — with the secret, or guessing at it — is held off instead of
+  // stacking runs. Scoped to these routes only; ingest and the Query API are not limited here.
+  app.register(async (scheduled) => {
+    await scheduled.register(rateLimit, { max: CRON_ROUTE_MAX_PER_MINUTE, timeWindow: "1 minute" });
+    scheduled.get("/internal/alerts/run", runAlerts);
+    scheduled.post("/internal/alerts/run", runAlerts);
+    scheduled.get("/internal/logs/archive", runArchive);
+    scheduled.post("/internal/logs/archive", runArchive);
+  });
+
+  return { notifier, archiver };
 }
 
 const VERCEL_REQUEST_CONTEXT = Symbol.for("@vercel/request-context");
@@ -1052,23 +1124,24 @@ function afterResponse(task: () => Promise<unknown>): void {
 export function createServer(
   config: BackendConfig,
   controlDb: ControlDb,
-  overrides: { mailer?: Mailer } = {},
-): { app: FastifyInstance; notifier?: AlertNotifier } {
+  overrides: { mailer?: Mailer; archiveSink?: ArchiveSink } = {},
+): { app: FastifyInstance; notifier?: AlertNotifier; archiver?: LogArchiver } {
   const app = Fastify({ bodyLimit: config.ingestMaxBodyBytes });
-  const { notifier } = registerRoutes(app, controlDb, {
+  const { notifier, archiver } = registerRoutes(app, controlDb, {
     logRetentionDays: config.logRetentionDays,
     adminToken: config.adminToken,
     alerts: config.alerts,
     cronSecret: config.cronSecret,
+    logArchive: config.logArchive,
     ...overrides,
   });
-  return { app, notifier };
+  return { app, notifier, archiver };
 }
 
 export function buildServer(
   config: BackendConfig,
   controlDb: ControlDb,
-  overrides: { mailer?: Mailer } = {},
+  overrides: { mailer?: Mailer; archiveSink?: ArchiveSink } = {},
 ): FastifyInstance {
   return createServer(config, controlDb, overrides).app;
 }

@@ -35,6 +35,17 @@ The wire endpoint the Agent (or, in direct/fallback mode, the SDK itself) posts 
   - `401` — missing/invalid `Authorization`
   - `413` — body exceeds `ingestMaxBodyBytes`
 
+## `GET /whoami`
+
+Which organization the key belongs to, and the key's own name:
+
+```json
+{ "orgId": "acme", "orgName": "Acme Checkout", "keyName": "checkout-api" }
+```
+
+The dashboard calls it when you add a key: it checks the key before saving it, and labels the saved
+key with `orgName`. A renamed org shows its new name within a minute (the auth cache's lifetime).
+
 ## `GET /issues`
 
 Lists the authenticated org's issues, most recently seen first.
@@ -235,8 +246,10 @@ re-applies its own bounds regardless of what the sender claims: messages over 8 
 with `$` are rewritten, and a timestamp more than 5 minutes in the future is replaced by the
 server's time.
 
-Retention: lines older than `BUGBUSTER_LOG_RETENTION_DAYS` (default 7; `0` = keep forever) are
-deleted by a MongoDB TTL index on the server's receive time.
+Retention: lines older than `BUGBUSTER_LOG_RETENTION_DAYS` (default 1; `0` = keep forever) are
+deleted by a MongoDB TTL index on the server's receive time. With `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET`
+set, they are first archived to S3 by `/internal/logs/archive` (see the README's "Archiving logs to
+S3"), and the TTL waits `BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS` longer as a backstop.
 
 ## `POST /admin/orgs`
 
@@ -364,7 +377,7 @@ for an org that has never sent data. `?orgId=acme` reports on one org.
 ```json
 {
   "generatedAt": "2026-11-03T10:00:00.000Z",
-  "defaultLogRetentionDays": 7,
+  "defaultLogRetentionDays": 1,
   "totalBytes": 48291840,
   "orgs": [{
     "orgId": "acme", "name": "Acme Corp", "dbName": "bugbuster_org_acme",

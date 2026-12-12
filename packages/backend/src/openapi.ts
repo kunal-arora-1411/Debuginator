@@ -114,6 +114,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     servers: [{ url: "http://localhost:8080", description: "Local development" }],
     security: [{ bearerAuth: [] }],
     tags: [
+      { name: "Organization", description: "Which organization an API key belongs to." },
       { name: "Issues", description: "Folded errors: one issue per fingerprint." },
       { name: "Logs", description: "Application log lines, stored one by one." },
       { name: "Deploys", description: "Deployment history for an organization." },
@@ -123,6 +124,38 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: "Meta", description: "This API description." },
     ],
     paths: {
+      "/whoami": {
+        get: {
+          tags: ["Organization"],
+          operationId: "whoami",
+          summary: "The organization and key an API key belongs to",
+          description:
+            "Lets a client check a key and show which organization it is looking at. The " +
+            "dashboard calls it when a key is added, and names the saved key after the organization.",
+          responses: {
+            "200": json(
+              {
+                type: "object",
+                required: ["orgId", "orgName"],
+                properties: {
+                  orgId: { type: "string", description: "The organization's id." },
+                  orgName: {
+                    type: "string",
+                    description: "The organization's display name, as set on the admin page.",
+                  },
+                  keyName: {
+                    type: "string",
+                    description: "The name of the key the request was made with.",
+                  },
+                },
+              },
+              "The key's organization.",
+            ),
+            "401": unauthorized,
+            "403": orgDisabled,
+          },
+        },
+      },
       "/issues": {
         get: {
           tags: ["Issues"],
@@ -1027,6 +1060,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             ),
             "401": errorResponse("Missing or wrong cron secret.", "invalid cron secret"),
             "404": errorResponse("No cron secret is configured.", "not found"),
+            "429": errorResponse(
+              "More than 10 calls in a minute from this address. Wait for the minute to pass.",
+              "Too Many Requests",
+            ),
           },
         },
         post: {
@@ -1060,9 +1097,73 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             ),
             "401": errorResponse("Missing or wrong cron secret.", "invalid cron secret"),
             "404": errorResponse("No cron secret is configured.", "not found"),
+            "429": errorResponse(
+              "More than 10 calls in a minute from this address. Wait for the minute to pass.",
+              "Too Many Requests",
+            ),
           },
         },
       },
+      "/internal/logs/archive": Object.fromEntries(
+        (["get", "post"] as const).map((method) => [
+          method,
+          {
+            tags: ["Internal"],
+            operationId: method === "get" ? "archiveLogs" : "archiveLogsPost",
+            summary: "Archive expired log lines to S3",
+            description:
+              "Uploads every organization's log lines that are past its retention to S3, one " +
+              "gzipped NDJSON object per organization and UTC hour, and deletes them from MongoDB " +
+              "once the upload has completed. Stops starting new hours after about 200 seconds; " +
+              "`done: false` means lines are left for the next call. For a scheduler, like " +
+              "`/internal/alerts/run`. Off (404) unless `BUGBUSTER_CRON_SECRET` or `CRON_SECRET` " +
+              "is set; does nothing (`configured: false`) unless `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET` " +
+              "is set.",
+            security: [{ cronSecret: [] }],
+            responses: {
+              "200": json(
+                {
+                  type: "object",
+                  required: ["configured", "orgs", "hours", "lines", "errors", "done"],
+                  properties: {
+                    configured: {
+                      type: "boolean",
+                      description: "False when this backend has no S3 archive; nothing was done.",
+                    },
+                    orgs: {
+                      type: "integer",
+                      description: "Organizations that had lines archived.",
+                    },
+                    hours: { type: "integer", description: "Hours of lines archived." },
+                    lines: { type: "integer", description: "Lines archived and deleted." },
+                    errors: {
+                      type: "array",
+                      description: "Organizations whose archive failed; their lines are kept.",
+                      items: {
+                        type: "object",
+                        required: ["orgId", "message"],
+                        properties: { orgId: { type: "string" }, message: { type: "string" } },
+                      },
+                    },
+                    done: {
+                      type: "boolean",
+                      description:
+                        "False when the call ran out of time with lines still to archive.",
+                    },
+                  },
+                },
+                "What was archived.",
+              ),
+              "401": errorResponse("Missing or wrong cron secret.", "invalid cron secret"),
+              "404": errorResponse("No cron secret is configured.", "not found"),
+              "429": errorResponse(
+                "More than 10 calls in a minute from this address. Wait for the minute to pass.",
+                "Too Many Requests",
+              ),
+            },
+          },
+        ]),
+      ),
       "/admin": {
         get: {
           tags: ["Admin"],

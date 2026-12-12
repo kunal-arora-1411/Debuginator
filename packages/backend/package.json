@@ -14,12 +14,16 @@
     "create-org": "node dist/create-org-cli.js",
     "openapi": "node dist/openapi-cli.js",
     "cleanup-events": "node dist/cleanup-events-cli.js",
+    "archive-logs": "node dist/archive-logs-cli.js",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run test/unit",
     "test:integration": "vitest run test/integration"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/lib-storage": "^3.1185.0",
     "@bugbusterhq/types": "workspace:*",
+    "@fastify/rate-limit": "^11.3.0",
     "fastify": "^5.2.0",
     "mongodb": "^6.12.0",
     "zod": "^3.25.76",

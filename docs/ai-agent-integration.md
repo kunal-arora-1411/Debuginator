@@ -197,6 +197,6 @@ BugBuster Agent, and any change unrelated to the integration.
   which merges batches from every service on the host, compresses them and keeps them on disk while
   the backend is unreachable. See [Deploying](../README.md#deploying-the-agent-and-where-your-app-runs).
   The SDK switches to it automatically when it finds the Agent's socket at startup.
-- **Logs are kept for 7 days** by default; the backend's `BUGBUSTER_LOG_RETENTION_DAYS` changes that.
+- **Logs are kept for 1 day** by default; the backend's `BUGBUSTER_LOG_RETENTION_DAYS` changes that, and the backend can archive them to S3 after that.
 - **Questions about the API** are answered by the backend itself: open `/docs` on your backend for
   the interactive reference.

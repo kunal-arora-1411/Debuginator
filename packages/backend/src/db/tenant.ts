@@ -18,16 +18,32 @@ export class TenantDbResolver {
 
   private readonly logRetentionDays: number;
 
+  /** Set when logs are archived to S3 (see archive/log-archiver.ts): the TTL's extra days. */
+  private readonly logArchiveGraceDays: number | undefined;
+
   constructor(
     private readonly client: MongoClient,
-    options: { logRetentionDays?: number } = {},
+    options: { logRetentionDays?: number; logArchiveGraceDays?: number } = {},
   ) {
     this.logRetentionDays = options.logRetentionDays ?? DEFAULT_LOG_RETENTION_DAYS;
+    this.logArchiveGraceDays = options.logArchiveGraceDays;
   }
 
   /** The retention that applies to an org: its own override, else the backend's default. */
   retentionFor(org: { logRetentionDays?: number }): number {
     return org.logRetentionDays ?? this.logRetentionDays;
+  }
+
+  /**
+   * When the logs TTL index deletes a line. Without archiving, at the retention. With archiving,
+   * the archiver deletes each line once it is in S3, and the TTL is only a backstop `graceDays`
+   * later — so an archiver that fails for a while delays deletion instead of losing lines, and one
+   * that never runs still cannot let the database fill up. 0 (keep forever) stays 0.
+   */
+  logsTtlDays(org: { logRetentionDays?: number }): number {
+    const days = this.retentionFor(org);
+    if (days <= 0 || this.logArchiveGraceDays === undefined) return days;
+    return days + this.logArchiveGraceDays;
   }
 
   /**
@@ -43,7 +59,7 @@ export class TenantDbResolver {
         ensureIssueLinksIndexes(db),
         ensureEventsIndexes(db),
         ensureDeploysIndexes(db),
-        ensureLogsIndexes(db, { retentionDays: this.retentionFor(org) }),
+        ensureLogsIndexes(db, { retentionDays: this.logsTtlDays(org) }),
       ]);
       this.ensuredIndexes.add(dbName);
     }
@@ -53,6 +69,6 @@ export class TenantDbResolver {
   /** Applies an org's (new) retention to its logs TTL index now, for every backend process. */
   async applyLogRetention(dbName: string, org: { logRetentionDays?: number }): Promise<void> {
     const db = await this.forOrgDb(dbName, org);
-    await ensureRetentionIndex(db, this.retentionFor(org));
+    await ensureRetentionIndex(db, this.logsTtlDays(org));
   }
 }

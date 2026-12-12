@@ -66,6 +66,16 @@ export class ControlDb {
   }
 
   /**
+   * Connects without creating indexes or migrating anything: for operator tools that only read and
+   * delete, which must keep working when the database refuses writes — Atlas blocks every write,
+   * index builds included, once a cluster is over its storage quota, and deleting is how to get
+   * back under it.
+   */
+  async connectWithoutSetup(): Promise<void> {
+    await retryWithBackoff(() => this.client.connect());
+  }
+
+  /**
    * Orgs created before named keys carry their one key's hash on the org record. Copy each into
    * the keys collection as "Original key" so it keeps working and can be revoked like any other.
    * Idempotent (the unique keyHash index makes a second copy a no-op) and safe when several
@@ -130,7 +140,7 @@ export class ControlDb {
   async resolveApiKey(apiKey: string): Promise<ResolvedOrg | undefined> {
     const key = await this.keys().findOne(
       { keyHash: hashApiKey(apiKey), revokedAt: { $exists: false } },
-      { projection: { keyId: 1, orgId: 1 } },
+      { projection: { keyId: 1, orgId: 1, name: 1 } },
     );
     if (!key) return undefined;
     const org = await this.orgs().findOne({ orgId: key.orgId });
@@ -139,6 +149,8 @@ export class ControlDb {
       orgId: org.orgId,
       dbName: org.dbName,
       keyId: key.keyId,
+      ...(org.name ? { orgName: org.name } : {}),
+      ...(key.name ? { keyName: key.name } : {}),
       ...(org.logRetentionDays !== undefined ? { logRetentionDays: org.logRetentionDays } : {}),
       ...(org.disabled ? { disabled: true } : {}),
     };

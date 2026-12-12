@@ -10,7 +10,7 @@ import { buildOpenApiDocument } from "../../src/openapi.js";
 const noDb = { getClient: () => ({}) } as unknown as ControlDb;
 
 /** Every method + path the backend actually registers, in OpenAPI's `{param}` path syntax. */
-function registeredRoutes(): string[] {
+async function registeredRoutes(): Promise<string[]> {
   const app = Fastify();
   const routes: string[] = [];
   app.addHook("onRoute", (route) => {
@@ -22,6 +22,9 @@ function registeredRoutes(): string[] {
     }
   });
   registerRoutes(app, noDb);
+  // Routes registered inside plugins (the rate-limited scheduler routes) are added at load time.
+  await app.ready();
+  await app.close();
   return routes.sort();
 }
 
@@ -33,8 +36,8 @@ function documentedRoutes(doc: Record<string, unknown>): string[] {
 }
 
 describe("OpenAPI document", () => {
-  it("documents exactly the routes the backend registers — no more, no fewer", () => {
-    expect(documentedRoutes(buildOpenApiDocument())).toEqual(registeredRoutes());
+  it("documents exactly the routes the backend registers — no more, no fewer", async () => {
+    expect(documentedRoutes(buildOpenApiDocument())).toEqual(await registeredRoutes());
   });
 
   it("the committed docs/openapi.json is up to date (run `pnpm --filter @bugbusterhq/backend openapi`)", () => {

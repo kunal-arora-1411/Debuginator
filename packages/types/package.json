@@ -22,6 +22,7 @@
   },
   "scripts": {
     "build": "tsc -b",
+    "schema": "node scripts/write-json-schema.js",
     "prepublishOnly": "pnpm run clean && pnpm run build",
     "clean": "rimraf -g dist *.tsbuildinfo",
     "typecheck": "tsc -b",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "zod-to-json-schema": "^3.24.6"
   }
 }

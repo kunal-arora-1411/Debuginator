@@ -1,0 +1,217 @@
+[
+  {
+    "name": "one frame",
+    "service": "orders-api",
+    "errorType": "ValueError",
+    "frames": [
+      {
+        "function": "charge",
+        "file": "/app/billing.py",
+        "line": 42,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_01be24c77eaaf77d"
+  },
+  {
+    "name": "only the file name counts, not its directory",
+    "service": "orders-api",
+    "errorType": "ValueError",
+    "frames": [
+      {
+        "function": "charge",
+        "file": "/srv/v2/billing.py",
+        "line": 42,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_01be24c77eaaf77d"
+  },
+  {
+    "name": "Windows paths",
+    "service": "orders-api",
+    "errorType": "ValueError",
+    "frames": [
+      {
+        "function": "charge",
+        "file": "C:\\app\\billing.py",
+        "line": 42,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_01be24c77eaaf77d"
+  },
+  {
+    "name": "library frames are left out",
+    "service": "orders-api",
+    "errorType": "openai.AuthenticationError",
+    "frames": [
+      {
+        "function": "post",
+        "file": "/venv/site-packages/openai/_base_client.py",
+        "line": 1047,
+        "inApp": false
+      },
+      {
+        "function": "embed",
+        "file": "/app/search.py",
+        "line": 88,
+        "inApp": true
+      },
+      {
+        "function": "run",
+        "file": "/usr/lib/python3.11/threading.py",
+        "line": 1012,
+        "inApp": false
+      }
+    ],
+    "fingerprint": "fp_4c18b14177514632"
+  },
+  {
+    "name": "library frames are used when there is nothing else",
+    "service": "orders-api",
+    "errorType": "TimeoutError",
+    "frames": [
+      {
+        "function": "connect",
+        "file": "/usr/lib/python3.11/socket.py",
+        "line": 832,
+        "inApp": false
+      }
+    ],
+    "fingerprint": "fp_29f7745dc693ab7c"
+  },
+  {
+    "name": "only the ten frames closest to the error count",
+    "service": "orders-api",
+    "errorType": "RecursionError",
+    "frames": [
+      {
+        "function": "step_0",
+        "file": "/app/steps.py",
+        "line": 1,
+        "inApp": true
+      },
+      {
+        "function": "step_1",
+        "file": "/app/steps.py",
+        "line": 2,
+        "inApp": true
+      },
+      {
+        "function": "step_2",
+        "file": "/app/steps.py",
+        "line": 3,
+        "inApp": true
+      },
+      {
+        "function": "step_3",
+        "file": "/app/steps.py",
+        "line": 4,
+        "inApp": true
+      },
+      {
+        "function": "step_4",
+        "file": "/app/steps.py",
+        "line": 5,
+        "inApp": true
+      },
+      {
+        "function": "step_5",
+        "file": "/app/steps.py",
+        "line": 6,
+        "inApp": true
+      },
+      {
+        "function": "step_6",
+        "file": "/app/steps.py",
+        "line": 7,
+        "inApp": true
+      },
+      {
+        "function": "step_7",
+        "file": "/app/steps.py",
+        "line": 8,
+        "inApp": true
+      },
+      {
+        "function": "step_8",
+        "file": "/app/steps.py",
+        "line": 9,
+        "inApp": true
+      },
+      {
+        "function": "step_9",
+        "file": "/app/steps.py",
+        "line": 10,
+        "inApp": true
+      },
+      {
+        "function": "step_10",
+        "file": "/app/steps.py",
+        "line": 11,
+        "inApp": true
+      },
+      {
+        "function": "step_11",
+        "file": "/app/steps.py",
+        "line": 12,
+        "inApp": true
+      },
+      {
+        "function": "step_12",
+        "file": "/app/steps.py",
+        "line": 13,
+        "inApp": true
+      },
+      {
+        "function": "step_13",
+        "file": "/app/steps.py",
+        "line": 14,
+        "inApp": true
+      },
+      {
+        "function": "step_14",
+        "file": "/app/steps.py",
+        "line": 15,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_abf628f0ced262fa"
+  },
+  {
+    "name": "no frames",
+    "service": "orders-api",
+    "errorType": "Message",
+    "frames": [],
+    "fingerprint": "fp_770212e37fba990e"
+  },
+  {
+    "name": "another service",
+    "service": "billing-api",
+    "errorType": "ValueError",
+    "frames": [
+      {
+        "function": "charge",
+        "file": "/app/billing.py",
+        "line": 42,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_3123c90e9f533bc8"
+  },
+  {
+    "name": "text outside ASCII",
+    "service": "bestellungen-ü",
+    "errorType": "Fehler",
+    "frames": [
+      {
+        "function": "größe",
+        "file": "/app/maß.py",
+        "line": 7,
+        "inApp": true
+      }
+    ],
+    "fingerprint": "fp_a1a6de2f5f5be877"
+  }
+]

@@ -15,6 +15,7 @@ import {
   parseAdminToken,
   parseAlertsConfig,
   parseCronSecret,
+  parseLogArchiveConfig,
   parseLogRetentionDays,
 } from "./src/env.js";
 import { registerRoutes } from "./src/build-server.js";
@@ -26,6 +27,7 @@ const config = BackendConfigSchema.parse({
   adminToken: parseAdminToken(process.env.BUGBUSTER_ADMIN_TOKEN),
   alerts: parseAlertsConfig(process.env),
   cronSecret: parseCronSecret(process.env),
+  logArchive: parseLogArchiveConfig(process.env),
 });
 
 const controlDb = new ControlDb(config.controlDbUri);
@@ -37,5 +39,6 @@ registerRoutes(fastify, controlDb, {
   adminToken: config.adminToken,
   alerts: config.alerts,
   cronSecret: config.cronSecret,
+  logArchive: config.logArchive,
 });
 fastify.listen({ port: config.port, host: "0.0.0.0" });

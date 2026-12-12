@@ -316,7 +316,7 @@ describe("GET /logs — pagination", () => {
   });
 
   it("caps limit at 500 and ignores a nonsense limit", async () => {
-    const tenants = new TenantDbResolver(controlDb.getClient());
+    const tenants = new TenantDbResolver(controlDb.getClient(), { logRetentionDays: 7 });
     const db = await tenants.forOrgDb(ORG_A.dbName);
     await insertLogs(
       db,

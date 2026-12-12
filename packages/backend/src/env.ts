@@ -59,8 +59,40 @@ export function parseAlertsConfig(
 }
 
 /**
- * Reads the secret for /internal/alerts/run: BUGBUSTER_CRON_SECRET, or Vercel's own CRON_SECRET
- * (which Vercel Cron sends as a bearer token). Too short turns the route off, with a warning.
+ * Reads the S3 log archive settings. BUGBUSTER_LOG_ARCHIVE_S3_BUCKET turns archiving on; with it,
+ * BUGBUSTER_LOG_ARCHIVE_S3_REGION is required, and BUGBUSTER_LOG_ARCHIVE_S3_PREFIX,
+ * BUGBUSTER_LOG_ARCHIVE_S3_ENDPOINT, BUGBUSTER_LOG_ARCHIVE_S3_FORCE_PATH_STYLE,
+ * BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID / _SECRET_ACCESS_KEY and BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS
+ * are optional. The keys have their own names because Vercel reserves AWS_ACCESS_KEY_ID; without
+ * them, the AWS SDK's default credential chain is used.
+ *
+ * Unlike alerts, a mistake here is NOT turned into "off": archiving off means the TTL index deletes
+ * lines at the retention without uploading them, which is the data loss archiving exists to avoid.
+ * The values are returned as given, and the config schema rejects bad ones at startup.
+ */
+export function parseLogArchiveConfig(
+  env: Record<string, string | undefined>,
+): Record<string, unknown> | undefined {
+  const bucket = blank(env.BUGBUSTER_LOG_ARCHIVE_S3_BUCKET);
+  if (bucket === undefined) return undefined;
+  const graceDays = blank(env.BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS);
+  const pathStyle = blank(env.BUGBUSTER_LOG_ARCHIVE_S3_FORCE_PATH_STYLE);
+  return {
+    bucket,
+    region: blank(env.BUGBUSTER_LOG_ARCHIVE_S3_REGION),
+    prefix: blank(env.BUGBUSTER_LOG_ARCHIVE_S3_PREFIX),
+    endpoint: blank(env.BUGBUSTER_LOG_ARCHIVE_S3_ENDPOINT),
+    forcePathStyle: pathStyle === undefined ? undefined : pathStyle.toLowerCase() === "true",
+    accessKeyId: blank(env.BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID),
+    secretAccessKey: blank(env.BUGBUSTER_LOG_ARCHIVE_S3_SECRET_ACCESS_KEY),
+    graceDays: graceDays === undefined ? undefined : Number(graceDays),
+  };
+}
+
+/**
+ * Reads the secret for the scheduler routes (/internal/alerts/run, /internal/logs/archive):
+ * BUGBUSTER_CRON_SECRET, or Vercel's own CRON_SECRET (which Vercel Cron sends as a bearer token).
+ * Too short turns the routes off, with a warning.
  */
 export function parseCronSecret(
   env: Record<string, string | undefined>,
@@ -69,7 +101,7 @@ export function parseCronSecret(
   const secret = blank(env.BUGBUSTER_CRON_SECRET) ?? blank(env.CRON_SECRET);
   if (secret === undefined) return undefined;
   if (!BackendConfigSchema.shape.cronSecret.safeParse(secret).success) {
-    warn("The alerts cron route is off: its secret must be at least 16 characters.");
+    warn("The cron routes are off: their secret must be at least 16 characters.");
     return undefined;
   }
   return secret;

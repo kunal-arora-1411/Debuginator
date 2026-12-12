@@ -8,7 +8,9 @@ import { LogLevelSchema } from "./log.js";
  */
 export const DEFAULT_RING_BUFFER_BYTES = 8 * 1024 * 1024; // 8 MB SDK memory ceiling
 export const DEFAULT_LOG_BUFFER_BYTES = 4 * 1024 * 1024; // 4 MB — logs get their OWN ring, so a log flood can never evict an exception
-export const DEFAULT_LOG_RETENTION_DAYS = 7;
+export const DEFAULT_LOG_RETENTION_DAYS = 1;
+/** With S3 archiving on, how long past the retention the TTL index waits before deleting a line the archiver never got to. */
+export const DEFAULT_LOG_ARCHIVE_GRACE_DAYS = 2;
 export const DEFAULT_MAX_LIVE_FINGERPRINTS = 10_000; // per process, per window
 export const DEFAULT_FLUSH_MAX_BATCH_BYTES = 512 * 1024; // ~512 KB
 export const DEFAULT_FLUSH_MAX_DELAY_MS = 5_000; // ~5s
@@ -115,9 +117,36 @@ export const BackendConfigSchema = z.object({
     })
     .optional(),
   /**
-   * Secret for `/internal/alerts/run`, the route a scheduler calls to send pending alerts.
-   * Unset = that route doesn't exist (404).
+   * Secret for the routes a scheduler calls: `/internal/alerts/run` (sends pending alerts) and
+   * `/internal/logs/archive` (archives expired logs). Unset = those routes don't exist (404).
    */
   cronSecret: z.string().min(16, "cronSecret must be at least 16 characters").optional(),
+  /**
+   * Archives log lines to S3 (or an S3-compatible store) before they are deleted. Unset = no
+   * archiving: the TTL index deletes lines once they are `logRetentionDays` old.
+   *
+   * Set, the archiver (`/internal/logs/archive`, or `pnpm archive-logs`) uploads each hour of an
+   * org's lines once the whole hour is past the retention, as one gzipped NDJSON object, and only
+   * then deletes them. The TTL index stays as a backstop, `graceDays` later, so a broken archiver
+   * cannot let the database fill up again; a line the archiver has not reached by then is lost.
+   */
+  logArchive: z
+    .object({
+      bucket: z.string().min(1),
+      region: z.string().min(1),
+      /** Prepended to every object key, e.g. "bugbuster/". */
+      prefix: z.string().default(""),
+      /** For S3-compatible stores (R2, MinIO, B2). Unset = AWS S3. */
+      endpoint: z.string().url().optional(),
+      forcePathStyle: z.boolean().default(false),
+      /** Unset = the AWS SDK's default credential chain. */
+      accessKeyId: z.string().min(1).optional(),
+      secretAccessKey: z.string().min(1).optional(),
+      graceDays: z.number().int().nonnegative().default(DEFAULT_LOG_ARCHIVE_GRACE_DAYS),
+    })
+    .refine((a) => (a.accessKeyId === undefined) === (a.secretAccessKey === undefined), {
+      message: "set both the access key id and the secret access key, or neither",
+    })
+    .optional(),
 });
 export type BackendConfig = z.infer<typeof BackendConfigSchema>;

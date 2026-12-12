@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bugbuster-sdk"
+description = "The BugBuster SDK for Python: reports the errors your app logs, grouped before they are sent. Works with FastAPI, Django, Flask, Celery and plain scripts."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [] # standard library only, on purpose: this runs inside other people's apps
+dynamic = ["version"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/kunal-arora-1411/Debuginator"
+
+[dependency-groups]
+dev = [
+  "celery>=5.4",
+  "django>=5.2",
+  "fastapi>=0.115",
+  "flask>=3.0",
+  "gunicorn>=23; sys_platform != 'win32'",
+  "jsonschema>=4.23",
+  "loguru>=0.7",
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "uvicorn>=0.32",
+]
+
+[tool.hatch.version]
+path = "src/bugbuster/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugbuster"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.10"
+strict = true

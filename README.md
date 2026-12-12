@@ -71,17 +71,24 @@ You need **Node.js ≥ 22.15** (the backend uses Node's built-in zstd) and a **M
 |---|---|---|
 | `BUGBUSTER_CONTROL_DB_URI` | — | MongoDB connection string. Holds `bugbuster_control` (orgs + API keys) and one `bugbuster_org_*` database per org. The Vercel entry point also accepts `MONGODB_URI` (what Vercel's MongoDB integration sets). |
 | `PORT` | `8080` | HTTP port (ignored on Vercel). |
-| `BUGBUSTER_LOG_RETENTION_DAYS` | `7` | Default days to keep log lines (TTL index on receive time). `0` = keep forever. Blank = default. Each org can override it; see [Storage](#storage). |
+| `BUGBUSTER_LOG_RETENTION_DAYS` | `1` | Default days to keep log lines in MongoDB (TTL index on receive time). `0` = keep forever. Blank = default. Each org can override it; see [Storage](#storage). |
 | `BUGBUSTER_ADMIN_TOKEN` | unset | Enables `POST /admin/orgs` (create organizations and API keys over HTTP). At least 32 characters: generate one with `openssl rand -hex 32`. **Unset = the admin route doesn't exist (404).** |
 | `BUGBUSTER_BREVO_API_KEY` | unset | Turns on [email alerts](#email-alerts), sent through your Brevo account. Unset = no email is ever sent. |
 | `BUGBUSTER_ALERTS_FROM` | — | The sender address, verified in Brevo. Required with the Brevo key. |
 | `BUGBUSTER_ALERTS_FROM_NAME` | `BugBuster` | The sender name. |
 | `BUGBUSTER_DASHBOARD_URL` | unset | Where your dashboard is served, e.g. `https://dashboard.example.com`. Each alert then links straight to its issue. |
 | `BUGBUSTER_ALERTS_MAX_PER_HOUR` | `10` | Most alert emails one organization gets per hour. New errors past that wait and go out together. |
-| `BUGBUSTER_CRON_SECRET` | unset | At least 16 characters. Enables `/internal/alerts/run` for a scheduler. On Vercel you can set `CRON_SECRET` instead, which Vercel Cron sends by itself. |
+| `BUGBUSTER_CRON_SECRET` | unset | At least 16 characters. Enables `/internal/alerts/run` and `/internal/logs/archive` for a scheduler. On Vercel you can set `CRON_SECRET` instead, which Vercel Cron sends by itself. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET` | unset | Turns on [archiving logs to S3](#archiving-logs-to-s3) before they are deleted. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_REGION` | — | The bucket's region (`auto` for Cloudflare R2). Required with the bucket. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_PREFIX` | empty | Prepended to every object key, e.g. `bugbuster/`. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID`, `BUGBUSTER_LOG_ARCHIVE_S3_SECRET_ACCESS_KEY` | unset | The keys to write with. Unset = the AWS SDK's default credentials. Own names because Vercel reserves `AWS_ACCESS_KEY_ID`. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ENDPOINT`, `BUGBUSTER_LOG_ARCHIVE_S3_FORCE_PATH_STYLE` | unset | For S3-compatible stores (R2, MinIO, Backblaze B2). |
+| `BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS` | `2` | With archiving on, how long past the retention MongoDB deletes a line the archiver never got to. |
 
 A mistake in the alert settings (a missing or invalid sender, say) turns alerts off and logs why;
-it never stops the backend.
+it never stops the backend. A mistake in the archive settings does stop it: archiving silently off
+would mean logs deleted without being archived.
 
 Keep the MongoDB URI, the admin token and the Brevo key in your platform's secret settings, never
 in the repo. On
@@ -234,7 +241,8 @@ last attempt failed, if it did (Brevo's reason, such as an unverified sender).
 
 Everything lives in MongoDB, and what grows is bounded:
 
-- **Logs** are deleted after the retention period (7 days unless configured). Each org can have its
+- **Logs** are deleted after the retention period (1 day unless configured), or first archived to
+  S3 if you [turn that on](#archiving-logs-to-s3). Each org can have its
   own: create it with `"logRetentionDays": 30`, or change it later. The change applies to that org's
   data immediately; `null` returns it to the backend default and `0` keeps its logs forever.
 
@@ -260,6 +268,54 @@ It lists, largest org first: documents, data size, size on disk and index size f
 example events; the compressor in use; log lines received per day for the last 7 days with their
 estimated size; and how many stored example events no issue uses (`?orgId=acme` for one org).
 
+### Archiving logs to S3
+
+Set `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET` and `BUGBUSTER_LOG_ARCHIVE_S3_REGION` (and the keys) to keep
+logs past the retention, in S3 instead of MongoDB. Each org's lines are then archived an hour at a
+time, once the whole hour is past its retention: uploaded as one gzipped NDJSON object, one line per
+log line,
+
+```
+<prefix><orgId>/logs/2026/12/06/2026-12-06T13.ndjson.gz
+```
+
+and deleted from MongoDB only after the upload has completed. An hour is always uploaded whole, so
+a run that stops halfway is repaired by the next. MongoDB's TTL index stays as a backstop
+`BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS` (2) days later: if archiving fails, lines wait for it that long,
+and then are deleted anyway so the database cannot fill up.
+
+The archive runs from `/internal/logs/archive` (needs `BUGBUSTER_CRON_SECRET` or `CRON_SECRET`):
+`vercel.json` calls it once a day, and a long-running backend runs it hourly by itself. Each call
+stops starting new hours after about 200 seconds; `done: false` in its answer means lines are left
+for the next. To clear a large backlog, run it from your machine, with no time limit, against the
+same database and bucket:
+
+```bash
+pnpm --filter @bugbusterhq/backend build
+BUGBUSTER_CONTROL_DB_URI=... BUGBUSTER_LOG_ARCHIVE_S3_BUCKET=... BUGBUSTER_LOG_ARCHIVE_S3_REGION=... \
+  BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID=... BUGBUSTER_LOG_ARCHIVE_S3_SECRET_ACCESS_KEY=... \
+  pnpm --filter @bugbusterhq/backend archive-logs          # --dry-run only counts
+```
+
+**Cloudflare R2** works the same way. Create an R2 API token with *Object Read & Write* on the
+bucket, and set:
+
+| Env var | Value |
+|---|---|
+| `BUGBUSTER_LOG_ARCHIVE_S3_BUCKET` | The R2 bucket's name. |
+| `BUGBUSTER_LOG_ARCHIVE_S3_REGION` | `auto` |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `BUGBUSTER_LOG_ARCHIVE_S3_ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | The token's S3 access key id and secret. |
+
+It never changes indexes, so it is safe next to a running backend. **Turning archiving on for a
+database that already holds old logs:** run this first, then deploy. The deploy sets the backstop
+TTL, which deletes lines older than the retention plus the grace days straight away, archived or
+not.
+
+Deleting documents does not shrink MongoDB's files on disk: the space is reused for new data. To
+hand it back, run `db.runCommand({ compact: "logs" })` on each org database (not available on
+Atlas's free and shared tiers, which count the data itself rather than the files).
+
 **After upgrading from a backend older than this release**, remove the example events earlier
 versions stored but never showed. It only deletes events no issue references, is safe to re-run,
 and `--dry-run` just counts:
@@ -273,6 +329,9 @@ BUGBUSTER_CONTROL_DB_URI="mongodb+srv://..." pnpm cleanup-events
 ---
 
 ## Using BugBuster in your app
+
+> **Python app?** FastAPI, Django, Flask and Celery are covered by the
+> [Python SDK](sdks/python/README.md). The rest of this section is about Node.
 
 > **Using an AI coding agent?** [`docs/ai-agent-integration.md`](docs/ai-agent-integration.md) has a
 > ready-made prompt to paste into Claude Code, Cursor, Codex or Copilot in your service's
@@ -471,8 +530,8 @@ const logger = pino(createLogStream(bugbuster));
 // winston: new winston.transports.Stream({ stream: createLogStream(bugbuster) })
 ```
 
-Logs are kept for 7 days by default (`BUGBUSTER_LOG_RETENTION_DAYS` on the backend, or a per-org
-setting; see [Storage](#storage)).
+Logs are kept for 1 day by default (`BUGBUSTER_LOG_RETENTION_DAYS` on the backend, or a per-org
+setting), and can be archived to S3 after that; see [Storage](#storage).
 
 ### 7. Flush on shutdown
 
@@ -661,6 +720,18 @@ cd packages/backend
 BUGBUSTER_CONTROL_DB_URI=mongodb://localhost:27017 PORT=8080 pnpm start
 ```
 
+<details>
+<summary>Terminal A — backend (Windows PowerShell)</summary>
+
+```powershell
+cd packages/backend
+$env:BUGBUSTER_CONTROL_DB_URI = 'mongodb://localhost:27017'
+$env:PORT = '8080'
+pnpm start
+```
+
+</details>
+
 ```bash
 # B — Agent  (Windows: BUGBUSTER_AGENT_SOCKET=\\.\pipe\bugbuster-agent)
 cd packages/agent
@@ -670,11 +741,36 @@ BUGBUSTER_API_KEY=demo-api-key \
 pnpm start
 ```
 
+<details>
+<summary>Terminal B — Agent (Windows PowerShell)</summary>
+
+```powershell
+cd packages/agent
+$env:BUGBUSTER_AGENT_SOCKET = '\\.\pipe\bugbuster-agent'
+$env:BUGBUSTER_BACKEND_URL = 'http://localhost:8080/ingest'
+$env:BUGBUSTER_API_KEY = 'demo-api-key'
+node dist/index.js
+```
+
+</details>
+
 ```bash
 # C — the instrumented demo app
 cd examples/demo-app
 BUGBUSTER_API_KEY=demo-api-key BUGBUSTER_AGENT_SOCKET=/tmp/bugbuster-agent.sock pnpm dev
 ```
+
+<details>
+<summary>Terminal C — demo app (Windows PowerShell)</summary>
+
+```powershell
+cd examples/demo-app
+$env:BUGBUSTER_API_KEY = 'demo-api-key'
+$env:BUGBUSTER_AGENT_SOCKET = '\\.\pipe\bugbuster-agent'
+pnpm dev
+```
+
+</details>
 
 Generate telemetry and look at it:
 
@@ -713,10 +809,16 @@ is the automated version of the walkthrough above; the step-by-step version is i
 |---|---|
 | [`packages/types`](packages/types) | The wire-format contract (envelope, event, issue, log, config) shared by every package. |
 | [`packages/sdk-node`](packages/sdk-node) | The SDK inside your Node process: the hot path (<5 µs), fingerprinting, the in-process fold, logs. |
+| [`sdks/python`](sdks/python) | The Python SDK: reports the errors a Python app logs. |
 | [`packages/agent`](packages/agent) | The host-local daemon: cross-process merge, compression, retries, circuit breaker, disk spool. |
 | [`packages/backend`](packages/backend) | Ingest + Query API; resolves each request to its org's own MongoDB database first. |
 | [`packages/dashboard`](packages/dashboard) | Read-only viewer for issues and logs — one HTML file, no build step. |
 | [`examples/demo-app`](examples/demo-app) | An instrumented Express app plus the real end-to-end test. |
+
+The whole system in one file — every stage, wire field, endpoint, env var, collection, index and
+limit, plus what is deliberately missing:
+
+- [`DEBUGINATOR.md`](DEBUGINATOR.md) — the complete technical reference.
 
 Why it's built this way — read before changing the core:
 

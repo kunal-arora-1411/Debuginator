@@ -213,7 +213,7 @@ with `receivedAt` at ingest so it cannot sit at the top of every view.
 | `(service.name, timestamp -1, logId -1)` | "Only `billing-svc`" with the sort served by the index, no in-memory sort. |
 | `(service.environment, timestamp -1, logId -1)` | "Only `production`", the same way; also lets the facets' distinct environments walk the index. |
 | `(trace.traceId, timestamp -1, logId -1)` (partial) | "Everything this request did". Partial so lines with no trace don't bloat it. |
-| `receivedAt` TTL (`receivedAt_ttl`) | Retention (default 7 days). |
+| `receivedAt` TTL (`receivedAt_ttl`) | Retention (default 1 day). With S3 archiving on, retention plus the grace days: a backstop, because the archiver deletes lines itself once they are uploaded. |
 
 There is deliberately **no index on `level` or `message`**: level filters ride the time range, and
 message search is a bounded case-insensitive substring scan over that range. A MongoDB text index
