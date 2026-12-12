@@ -11,6 +11,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/*.tsbuildinfo",
       "**/.venv/**",
+      // Standalone Next.js app with its own ESLint config (eslint-config-next).
+      "landing-page/**",
     ],
   },
   js.configs.recommended,
