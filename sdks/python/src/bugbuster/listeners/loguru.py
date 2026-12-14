@@ -49,5 +49,5 @@ def _read(record: Any) -> LoggedError:
         logger=record["name"] or "loguru",
         get_message=lambda: message,
         error=(exception.value if exception else None) or error_being_handled(),
-        frame=make_frame(record["function"], record["file"].path, record["line"]),
+        frame=make_frame(record["function"], record["file"].path, record["line"], record["name"]),
     )
