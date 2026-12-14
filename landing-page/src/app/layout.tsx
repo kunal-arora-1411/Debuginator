@@ -46,7 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* Applies the saved/system theme before first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
-      <body suppressHydrationWarning>
+      <body id="top" suppressHydrationWarning>
         {children}
         {/* Scanline layer for the theme-switch glitch; only shown mid-transition. */}
         <div className="glitch-scan" aria-hidden="true" />

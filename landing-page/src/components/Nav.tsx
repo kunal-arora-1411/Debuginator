@@ -114,7 +114,7 @@ export function Nav() {
   };
 
   return (
-    <header className="site-header" id="top">
+    <header className="site-header">
       <div className="header-inner">
         <Brand />
 
