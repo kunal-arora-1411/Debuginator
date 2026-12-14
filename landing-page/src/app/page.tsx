@@ -162,6 +162,9 @@ export default function Home() {
               </div>
               <a className="back-top" href="#top">Back to top ↑</a>
             </div>
+            <TextFit className="footer-wordmark">
+              <span>Bug</span><span>Buster</span>
+            </TextFit>
           </div>
         </div>
       </footer>
