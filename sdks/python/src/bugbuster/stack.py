@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 import sysconfig
 from collections import deque
 from collections.abc import Iterable, Sequence
@@ -47,6 +48,7 @@ def set_in_app_modules(include: Iterable[str], exclude: Iterable[str]) -> None:
     # The longest name is the most specific; between equals, the sort keeps `include` first.
     _module_rules = tuple(sorted(rules, key=lambda rule: -len(rule[0])))
     _module_rule.cache_clear()
+    _module_of_file.cache_clear()
 
 
 def is_in_app(file: str, module: str | None = None) -> bool:
@@ -67,6 +69,19 @@ def _module_rule(module: str) -> bool | None:
     return None
 
 
+@lru_cache(maxsize=1024)
+def _module_of_file(file: str) -> str | None:
+    """The name of the module loaded from a file. For a `logging` line, which knows only its file:
+    the module is loaded by then, since it is running."""
+    for name, module in list(sys.modules.items()):
+        try:
+            if getattr(module, "__file__", None) == file:
+                return name
+        except Exception:  # a lazily loaded module may fail when looked at
+            continue
+    return None
+
+
 @lru_cache(maxsize=4096)
 def _is_in_app_file(file: str) -> bool:
     if file.startswith("<frozen"):
@@ -80,10 +95,14 @@ def _is_in_app_file(file: str) -> bool:
 def make_frame(
     function: str | None, file: str | None, line: int | None, module: object = None
 ) -> Frame:
-    """`module` is the module's name, from its globals' `__name__`, if it is known."""
+    """`module` is the module's name, from its globals' `__name__`, if it is known. If not, and
+    `init` was given module names, it is looked up from the file."""
     # The wire format requires non-empty names and a non-negative line.
     path = file or "<unknown>"
-    in_app = is_in_app(path, module if isinstance(module, str) else None)
+    name = module if isinstance(module, str) else None
+    if name is None and _module_rules and file:
+        name = _module_of_file(file)
+    in_app = is_in_app(path, name)
     return Frame(function or "<unknown>", path, max(line or 0, 0), in_app)
 
 

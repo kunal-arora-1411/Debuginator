@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 import bugbuster
-from bugbuster.stack import is_in_app
+from bugbuster.listeners import stdlib as stdlib_listener
+from bugbuster.stack import Frame, is_in_app
 
 LIBRARY = """
 def query():
@@ -121,6 +122,31 @@ def charge():
     __import__("billing.charges", fromlist=["charge"]).charge()
     bugbuster.flush()
     assert sent.examples[0]["source"]["function"] == "charge"
+
+
+def test_a_logged_message(installed, start, monkeypatch):
+    """A `logging` line knows only its file, not its module."""
+    installed(
+        "billing.charges",
+        """
+import logging
+
+def charge():
+    logging.getLogger(__name__).error("charge failed")
+""",
+    )
+    start(capture_log_messages=True, in_app_include=["billing"])
+    seen: list[Frame] = []
+    original = stdlib_listener.make_frame
+
+    def recording(function: str, file: str, line: int) -> Frame:
+        frame = original(function, file, line)
+        seen.append(frame)
+        return frame
+
+    monkeypatch.setattr(stdlib_listener, "make_frame", recording)
+    __import__("billing.charges", fromlist=["charge"]).charge()
+    assert [(frame.function, frame.in_app) for frame in seen] == [("charge", True)]
 
 
 @pytest.mark.parametrize("names", ["orders", ("orders", "billing.v2")])
