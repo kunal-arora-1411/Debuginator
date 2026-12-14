@@ -124,6 +124,48 @@ describe("UdsTransport with a current Agent (one kept connection)", () => {
     expect(agent.lines.map((l) => JSON.parse(l).n)).toContain(1);
   });
 
+  // Unix sockets only: a Windows named pipe has no half-close, so ending the SDK's side closes the
+  // pipe at once and there is nothing for close() to wait for.
+  it.skipIf(platform === "win32")(
+    "close() resolves only once the Agent has read everything sent before it",
+    async () => {
+      const agent = await currentAgent();
+      const transport = new UdsTransport({ socketPath: agent.socketPath });
+      await transport.send(item(0)); // opens the connection and says hello
+      // A busy Agent: what is written next sits unread in the socket until it catches up.
+      agent.connections[0]!.pause();
+      setTimeout(() => agent.connections[0]!.resume(), 100);
+      for (let n = 1; n < 20; n++) await transport.send(item(n));
+
+      await transport.close();
+      // No waiting here: once close() has resolved, the Agent must already have every line.
+      expect(agent.lines.map((l) => JSON.parse(l).n)).toEqual([...Array(20).keys()]);
+    },
+  );
+
+  it.skipIf(platform === "win32")(
+    "close() stops waiting after its time limit if the Agent never closes its side",
+    async () => {
+      const socketPath = freshSocketPath();
+      // allowHalfOpen: the Agent stand-in never ends its side when the SDK ends its own.
+      server = createServer({ allowHalfOpen: true }, (socket) => {
+        serverSockets.push(socket);
+        socket.once("data", () => {
+          socket.write(`${JSON.stringify({ type: "hello", payload: { protocol: 2 } })}\n`);
+        });
+        socket.on("error", () => {});
+      });
+      await new Promise<void>((resolve) => server?.listen(socketPath, resolve));
+      const transport = new UdsTransport({ socketPath });
+      await transport.send(item(0));
+
+      const started = Date.now();
+      await transport.close(150);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    },
+  );
+
   it("gives up on a batch the Agent does not take in time, instead of waiting forever", async () => {
     const socketPath = freshSocketPath();
     server = createServer((socket) => {

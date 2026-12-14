@@ -134,10 +134,28 @@ export class UdsTransport implements Transport {
     return this.socket !== undefined && !this.oneConnectionPerBatch;
   }
 
-  /** Ends the kept connection; the Agent reads everything written before it. */
-  close(): void {
-    this.socket?.end();
+  /**
+   * Ends the kept connection, and resolves once the Agent has read everything written on it: the
+   * Agent closes its side only after reading to the end, as with a protocol-1 connection. So a
+   * `shutdown()` that resolves means the Agent has the batch, not just the operating system.
+   * Gives up after `timeoutMs` (the data is still delivered; this only stops waiting for it).
+   */
+  close(timeoutMs = 2_000): Promise<void> {
+    const socket = this.socket;
     this.socket = undefined;
+    if (!socket || socket.destroyed) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        socket.unref();
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      timer.unref(); // the socket holds the process open meanwhile, and lets go once it closes
+      socket.once("close", done);
+      socket.ref(); // an `await shutdown()` at the end of a script must still finish
+      socket.end();
+    });
   }
 
   /** Handles one line from the Agent. Returns true for its hello. */

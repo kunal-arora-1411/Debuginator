@@ -437,12 +437,20 @@ export function init(rawConfig: unknown): BugBusterClient {
     async shutdown() {
       clearInterval(timer);
       clearInterval(logTimer);
+      // Sending and closing share one time limit, so shutdown never delays a deploy past it.
+      const deadline = Date.now() + config.shutdownFlushTimeoutMs;
       // flush() queues behind a flush already in progress, so this waits for that one's send too.
+      let timeout: NodeJS.Timeout | undefined;
       await Promise.race([
         flush(),
-        new Promise<void>((resolve) => setTimeout(resolve, config.shutdownFlushTimeoutMs)),
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(resolve, config.shutdownFlushTimeoutMs);
+        }),
       ]);
-      transport.close?.(); // a kept connection to the Agent ends; a later send would reopen it
+      clearTimeout(timeout); // left running, it would hold the process open for the whole limit
+      // A kept connection to the Agent ends, once the Agent has read what was sent on it; a later
+      // send would reopen it.
+      await transport.close?.(Math.max(0, deadline - Date.now()));
     },
   };
 }
