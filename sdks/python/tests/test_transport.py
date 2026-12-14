@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-import socket
-import sys
 import threading
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from receiver import Receiver, running_receiver
 
 from bugbuster import transport
 from bugbuster.transport import (
-    AgentTransport,
     Directives,
     HttpTransport,
     TransportError,
@@ -108,31 +104,3 @@ def test_ignores_malformed_directives(value):
         ("X-BB-Sample-Directive", "X-BB-Suppress-Fingerprints", "X-BB-Retry-After"), value
     )
     assert parse_directives(headers) == Directives()
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Unix sockets")
-class TestAgent:
-    def test_writes_to_the_socket(self, tmp_path: Path):
-        path = str(tmp_path / "agent.sock")
-        assert not AgentTransport.is_available(path)
-        received = []
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
-            server.bind(path)
-            server.listen()
-
-            def accept() -> None:
-                connection, _ = server.accept()
-                with connection:
-                    while chunk := connection.recv(65536):
-                        received.append(chunk)
-
-            thread = threading.Thread(target=accept)
-            thread.start()
-            assert AgentTransport.is_available(path)
-            AgentTransport(path).send(b"x" * 1_000_000, threading.Event())
-            thread.join()
-        assert b"".join(received) == b"x" * 1_000_000
-
-    def test_a_stopped_agent(self, tmp_path: Path):
-        with pytest.raises(TransportError):
-            AgentTransport(str(tmp_path / "none.sock")).send(b"", threading.Event())

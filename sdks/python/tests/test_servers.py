@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from agent import running_agent
 from receiver import running_receiver
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "fork"), reason="there is no fork on Windows")
@@ -119,6 +120,22 @@ def test_an_error_just_before_the_server_stops(tmp_path: Path, app: str, command
         with running(served(command, port), tmp_path, receiver.url):
             break_the_app(port)
         [example] = receiver.payloads("exemplar")
+    assert example["source"]["function"] == "index"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [pytest.param(UVICORN, id="uvicorn"), pytest.param(GUNICORN_UVICORN, id="gunicorn-uvicorn")],
+)
+def test_behind_the_agent(tmp_path: Path, command: list[str]):
+    """The stop hook sends the last error over the connection the SDK keeps to the Agent."""
+    with running_agent(tmp_path) as agent:
+        app = APP.replace('agent_socket_path="/none"', f"agent_socket_path={agent.path!r}")
+        (tmp_path / "served.py").write_text(app)
+        port = free_port()
+        with running(served(command, port), tmp_path, "http://127.0.0.1:9/unused"):
+            break_the_app(port)
+        [example] = agent.items("exemplar")
     assert example["source"]["function"] == "index"
 
 
