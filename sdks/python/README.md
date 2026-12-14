@@ -140,6 +140,9 @@ BugBuster is down, errors are dropped and counted.
   or report it yourself.
 - **Loguru:** `logger.remove()` removes the SDK's listener as well, so call `init` after it.
 - **uWSGI:** start it with `--enable-threads`, or the background thread cannot run.
+- **Other ASGI servers:** the SDK sends what is left when Uvicorn stops, alone or under Gunicorn.
+  Hypercorn, Granian and Daphne are not covered yet, so errors from the last seconds before they
+  stop may be lost. Call `bugbuster.flush()` from your app's shutdown handler to send them.
 - **Not built yet:** shipping ordinary logs, linking errors to requests (URL, trace id), and
   root-cause links between services.
 
