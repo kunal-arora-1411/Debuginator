@@ -665,3 +665,49 @@ describe("retention", () => {
     expect(await ttlIndex(dbName)).toBeUndefined();
   });
 });
+
+describe("the service description, once per batch", () => {
+  const raw = (items: unknown[]) =>
+    app.inject({
+      method: "POST",
+      url: "/ingest",
+      headers: { authorization: `Bearer ${ORG_A.apiKey}`, "content-type": "application/x-ndjson" },
+      payload: items.map((i) => JSON.stringify(i)).join("\n") + "\n",
+    });
+  const lineWithout = (message: string) => {
+    const { service: _service, ...rest } = log({ message });
+    return { type: "log", priority: 1, payload: rest };
+  };
+  const service = (name: string) => ({
+    type: "service",
+    priority: 9,
+    payload: { name, version: "2.0.0", environment: "staging" },
+  });
+
+  it("says on every ingest response that it fills a line's service in", async () => {
+    const res = await ingest(ORG_A.apiKey, log({ message: "x" }));
+    expect(res.statusCode).toBe(202);
+    expect(res.headers["x-bb-capabilities"]).toContain("service-items");
+  });
+
+  it("gives lines without a service the last service item before them", async () => {
+    const res = await raw([
+      service("orders"),
+      lineWithout("o1"),
+      lineWithout("o2"),
+      service("billing"),
+      lineWithout("b1"),
+      { type: "log", priority: 1, payload: log({ message: "own" }) }, // its own service wins
+    ]);
+    expect(res.statusCode).toBe(202);
+    const { body } = await getLogs(ORG_A.apiKey);
+    const serviceOf = Object.fromEntries(body.logs.map((l) => [l.message, l.service.name]));
+    expect(serviceOf).toEqual({ o1: "orders", o2: "orders", b1: "billing", own: "checkout-svc" });
+  });
+
+  it("still rejects a line with no service and no service item before it", async () => {
+    await raw([lineWithout("orphan"), service("orders"), lineWithout("kept")]);
+    const { body } = await getLogs(ORG_A.apiKey);
+    expect(body.logs.map((l) => l.message)).toEqual(["kept"]);
+  });
+});

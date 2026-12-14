@@ -1,7 +1,8 @@
 import type { LogEntry, ServiceContext } from "@bugbusterhq/types";
 import type { RawCapture } from "../raw-capture.js";
 import { redactString } from "./redact.js";
-import { sanitizeFields } from "./sanitize-fields.js";
+import { sanitizeFields, sanitizeFieldsJson } from "./sanitize-fields.js";
+import { priorityForLog } from "./serialize.js";
 
 // A per-process counter makes ids from this process strictly increasing in write order, even for
 // lines logged within the same millisecond (a tight loop easily writes dozens per ms).
@@ -45,4 +46,45 @@ export function buildLogEntry(raw: RawCapture, service: ServiceContext): LogEntr
     ...(raw.context ? { trace: { traceId: raw.context.traceId, spanId: raw.context.spanId } } : {}),
     service,
   };
+}
+
+/**
+ * One raw log capture -> its finished wire line: the NDJSON envelope item
+ * `{"type":"log","priority":…,"payload":{…}}` that `encodeEnvelope` would write for
+ * `buildLogEntry(raw, service)`, built in one pass. Each part is serialized exactly once — the
+ * sanitized fields come back from sanitizing already as JSON, the service description is
+ * serialized once per process by the caller — and the line is final: batching joins lines with no
+ * further work, and nothing re-reads it in this process.
+ *
+ * Keys are written in the order `JSON.stringify` would write `buildLogEntry`'s object, so a
+ * receiver parses exactly the same item either way (test/unit/log-encode.test.ts checks this).
+ *
+ * Without `serviceJson`, the line leaves `service` out, for a receiver that takes it from a
+ * `service` item at the start of the batch; withService() puts it back for one that does not.
+ */
+export function encodeLogLine(raw: RawCapture, serviceJson?: string): string {
+  const level = raw.level ?? "info";
+  const fieldsJson = sanitizeFieldsJson(raw.fields);
+  const trace = raw.context
+    ? JSON.stringify({ traceId: raw.context.traceId, spanId: raw.context.spanId })
+    : undefined;
+  return (
+    `{"type":"log","priority":${priorityForLog(level)},"payload":{` +
+    `"logId":"${newLogId(raw.timestampMs)}",` +
+    `"timestamp":"${new Date(raw.timestampMs).toISOString()}",` +
+    `"level":${JSON.stringify(level)},` +
+    `"message":${JSON.stringify(redactString(raw.message ?? ""))}` +
+    (fieldsJson !== undefined ? `,"fields":${fieldsJson}` : "") +
+    (trace !== undefined ? `,"trace":${trace}` : "") +
+    (serviceJson !== undefined ? `,"service":${serviceJson}` : "") +
+    "}}"
+  );
+}
+
+/**
+ * Puts `service` back into a line encodeLogLine wrote without it (newline-terminated): the result
+ * is exactly the line it would have written with it, `service` last.
+ */
+export function withService(line: string, serviceJson: string): string {
+  return `${line.slice(0, -3)},"service":${serviceJson}}}\n`;
 }

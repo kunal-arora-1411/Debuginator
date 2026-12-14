@@ -6,6 +6,7 @@ import type {
   FoldDelta,
   LogEntry,
   Priority,
+  RouteDelta,
 } from "@bugbusterhq/types";
 
 /** Combines drop-counter meta records from every SDK connection this window into one. */
@@ -65,6 +66,8 @@ export function buildOutgoingEnvelope(input: {
    * The caller bounds how many go in one envelope (see UdsServer.flush).
    */
   logs?: readonly PrioritizedLog[];
+  /** Grouped request logs, already merged across this window's SDK connections. */
+  routes?: readonly RouteDelta[];
 }): Envelope {
   const items: EnvelopeItem[] = [];
 
@@ -80,6 +83,9 @@ export function buildOutgoingEnvelope(input: {
   }
   for (const log of input.logs ?? []) {
     items.push({ type: "log", priority: log.priority, payload: log.payload });
+  }
+  for (const route of input.routes ?? []) {
+    items.push({ type: "route", priority: 3, payload: route });
   }
   items.push({ type: "meta", priority: 3, payload: mergeDropCounters(input.meta) });
 

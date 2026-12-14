@@ -25,6 +25,12 @@ The wire endpoint the Agent (or, in direct/fallback mode, the SDK itself) posts 
   | `X-BB-Suppress-Fingerprints` | JSON array of fingerprints to send counts-only for |
   | `X-BB-Config-Version` | integer, for the SDK to detect a directive change |
   | `X-BB-Retry-After` | present only when the client should pause before its next send |
+  | `X-BB-Capabilities` | comma-separated formats this backend reads beyond the original: `service-items` |
+
+- **`service` items:** a log line may leave out `service` when a `{"type":"service","payload":
+  {name, version, environment}}` item comes before it in the same body; it takes the last one
+  before it. A line with neither is rejected. SDKs send the service this way, once per batch,
+  only after a response has carried `X-BB-Capabilities: service-items`.
 
   v1 reality (`packages/backend/src/directives.ts`): at pilot scale there's nothing to sample down
   or suppress, so this always returns the "keep everything" directive. The wire mechanism is real
@@ -251,6 +257,96 @@ deleted by a MongoDB TTL index on the server's receive time. With `BUGBUSTER_LOG
 set, they are first archived to S3 by `/internal/logs/archive` (see the README's "Archiving logs to
 S3"), and the TTL waits `BUGBUSTER_LOG_ARCHIVE_GRACE_DAYS` longer as a backstop.
 
+## `GET /routes`
+
+Grouped request logs: per route, how many requests, which status codes, and how fast. Fed by
+`route` items on `POST /ingest`, which the SDK's Express integration sends when request logging is
+grouped (`logRequests: { group: true }`): instead of a log line per request, one count, status
+breakdown and latency histogram per route per ~5 s window. The full lines of the requests worth
+reading (failed, slow, and a few examples per route) still arrive as log lines; see
+[Kept request lines](#kept-request-lines) below.
+
+**Query params** (all optional; combine with AND):
+
+| Param | Meaning |
+|---|---|
+| `service` | Exact service name. |
+| `environment` | Exact environment. |
+| `from`, `to` | ISO-8601 bounds (inclusive). Routes are stored per minute, so `from` is rounded down to its minute: a minute is counted whole or not at all. Without them, everything retained. |
+| `limit` | Most routes returned (default 100, max 1000). |
+
+**Response** — one entry per (service, environment, method, route), most requests first (ties by
+name):
+
+```json
+{
+  "routes": [
+    {
+      "service": "orders-api",
+      "environment": "production",
+      "method": "GET",
+      "route": "/orders/:id",
+      "requests": 1195,
+      "statusCounts": { "200": 1180, "404": 12, "503": 3 },
+      "serverErrors": 3,
+      "errorRate": 0.0025,
+      "latencyMs": { "p50": 11.31, "p95": 95.14, "p99": 380.55, "max": 1204.2, "avg": 24.87 }
+    }
+  ],
+  "truncated": false
+}
+```
+
+- `route` is the route template, never the raw path. `<unmatched>` collects requests no route
+  matched, and `<other>` the routes past the SDK's cap of 1,000 distinct routes per window.
+- `serverErrors` counts 5xx responses; `errorRate` is `serverErrors / requests`.
+- `latencyMs.p50/p95/p99` are computed at query time from the histograms added over the range
+  (exponential buckets, `packages/types/src/route.ts`), so they are within about 9% of the true
+  value and never above `max`. `max` and `avg` are exact. All are `null` when no request had a
+  duration.
+- `truncated` is `true` when more routes matched than `limit`; the least-requested were left out.
+
+**Errors:** `400` for an unparseable `from`/`to` or `from` after `to`.
+
+## `GET /routes/series`
+
+One route over time, for a sparkline. `service`, `environment`, `method` and `route` are required
+and must be exactly as `GET /routes` returned them; `from`/`to` as above (without `from`, the series
+starts at the route's first stored minute).
+
+```json
+{
+  "stepSeconds": 60,
+  "points": [
+    { "t": "2026-11-12T10:00:00.000Z", "requests": 41, "serverErrors": 0, "p95Ms": 90.51 },
+    { "t": "2026-11-12T10:01:00.000Z", "requests": 0, "serverErrors": 0, "p95Ms": null }
+  ]
+}
+```
+
+The step is a whole number of minutes, chosen so the range fits in 120 points, and every step is
+present (zero requests where there were none). `400` when one of the four names is missing.
+
+## Route items on `POST /ingest`
+
+`{"type":"route","priority":3,"payload":RouteDelta}` (`@bugbusterhq/types`). Each is validated
+against `RouteDeltaSchema`, and its status codes and histogram buckets must be real ones (they
+become field names); an invalid item is discarded without affecting the rest of the batch. Every
+delta is added into the document for its route and the minute its window started in (a window
+start more than 5 minutes in the future is filed under the server's time). Retention is the org's
+log retention.
+
+Unlike log lines, route deltas are counts and carry no id, so a resent batch would count twice;
+the backend writes them before any fold, so a failure fails the request before anything has been
+counted (see [`schema.md`](schema.md#routes-collection)).
+
+### Kept request lines
+
+The request lines grouping keeps are ordinary log lines (`GET /logs`), with `fields.route`,
+`fields.method`, `fields.status`, `fields.durationMs`, and `fields.kept` saying why the line was
+kept: `error`, `slow`, `first`, `last` or `slowest`. `GET /logs` cannot filter on `fields` yet (see
+"Not yet built"), so they cannot be listed for one route on their own.
+
 ## `POST /admin/orgs`
 
 Creates an organization and returns its API key. Authorized by the backend's
@@ -384,6 +480,7 @@ for an org that has never sent data. `?orgId=acme` reports on one org.
     "logRetentionDays": 30, "retentionOverridden": true,
     "collections": {
       "logs":   { "documents": 412880, "dataBytes": 151027712, "storageBytes": 31981568, "indexBytes": 14958592, "compression": "zstd" },
+      "routes": { "documents": 86400, "dataBytes": 22118400, "storageBytes": 5402624, "indexBytes": 9830400, "compression": "snappy" },
       "issues": { "documents": 37, "dataBytes": 61440, "storageBytes": 36864, "indexBytes": 73728, "compression": "snappy" },
       "events": { "documents": 214, "dataBytes": 466944, "storageBytes": 172032, "indexBytes": 69632, "compression": "snappy" }
     },
@@ -402,7 +499,8 @@ them.
 ## Not yet built
 
 - Searching inside structured `fields` (e.g. `?field.orderId=o_1042`) — fields are stored as real
-  sub-documents with Mongo-safe keys, so this is a query addition, not a schema change.
+  sub-documents with Mongo-safe keys, so this is a query addition, not a schema change. It is also
+  what would let the dashboard open the kept request lines of one route (`fields.route`).
 - Separate admin accounts. There is one shared admin token, so the change history records what
   changed and when, but not who changed it.
 - Read-only keys. Every org key can both send and read, so a developer with a dashboard key could

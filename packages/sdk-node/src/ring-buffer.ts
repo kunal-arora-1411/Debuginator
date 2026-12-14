@@ -9,7 +9,10 @@
  * later optimization, not a correctness requirement at pilot scale.
  */
 export class RingBuffer<T> {
-  private items: Array<{ item: T; bytes: number }> = [];
+  // A taken slot is cleared (undefined) so the item it held can be collected before compaction.
+  private items: Array<{ item: T; bytes: number } | undefined> = [];
+  /** Index of the oldest item not yet taken; everything before it has been handed out. */
+  private head = 0;
   private used = 0;
 
   constructor(public readonly capacityBytes: number) {
@@ -23,7 +26,7 @@ export class RingBuffer<T> {
   }
 
   get length(): number {
-    return this.items.length;
+    return this.items.length - this.head;
   }
 
   /**
@@ -45,9 +48,56 @@ export class RingBuffer<T> {
 
   /** Drains every claimed item in FIFO (insertion) order and resets the buffer to empty. */
   drain(): T[] {
-    const drained = this.items.map((slot) => slot.item);
+    const drained: T[] = [];
+    for (let i = this.head; i < this.items.length; i++) drained.push(this.items[i]!.item);
     this.items = [];
+    this.head = 0;
     this.used = 0;
     return drained;
+  }
+
+  /**
+   * Takes up to `max` of the oldest items, in FIFO order, and frees their bytes — so the SDK can
+   * fold a backlog a slice at a time instead of all at once. O(taken), amortized.
+   */
+  take(max: number): T[] {
+    return this.takeWhile(max, Infinity);
+  }
+
+  /**
+   * Takes the oldest items whose claimed bytes add up to at most `maxBytes` — always at least one
+   * item if any are held, so an item bigger than `maxBytes` is still handed out, alone.
+   */
+  takeBytes(maxBytes: number): T[] {
+    return this.takeWhile(Infinity, maxBytes);
+  }
+
+  private takeWhile(maxItems: number, maxBytes: number): T[] {
+    let end = this.head;
+    let bytes = 0;
+    const limit = Math.min(this.items.length, this.head + Math.max(0, maxItems));
+    while (end < limit) {
+      const next = this.items[end]!.bytes;
+      if (end > this.head && bytes + next > maxBytes) break;
+      bytes += next;
+      end++;
+    }
+    const taken: T[] = [];
+    for (let i = this.head; i < end; i++) {
+      const slot = this.items[i]!;
+      taken.push(slot.item);
+      this.used -= slot.bytes;
+      this.items[i] = undefined;
+    }
+    this.head = end;
+    if (this.head === this.items.length) {
+      this.items = [];
+      this.head = 0;
+    } else if (this.head > 1024 && this.head * 2 > this.items.length) {
+      // Compact once the taken prefix is the larger part, so the array never grows without bound.
+      this.items = this.items.slice(this.head);
+      this.head = 0;
+    }
+    return taken;
   }
 }

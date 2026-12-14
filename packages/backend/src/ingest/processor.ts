@@ -1,5 +1,13 @@
 import type { Db } from "mongodb";
-import { decodeEnvelopeItems, LogEntrySchema, type LogEntry } from "@bugbusterhq/types";
+import {
+  decodeEnvelopeItems,
+  LogEntrySchema,
+  RouteDeltaSchema,
+  ServiceContextSchema,
+  type LogEntry,
+  type RouteDelta,
+  type ServiceContext,
+} from "@bugbusterhq/types";
 import {
   addExemplarRef,
   removeExemplarRef,
@@ -10,11 +18,12 @@ import {
 import { insertExemplar } from "../db/collections/events.js";
 import { insertLogs } from "../db/collections/logs.js";
 import { recordCauseLinks } from "../db/collections/issue-links.js";
+import { applyRouteDeltas } from "../db/collections/routes.js";
 
 /**
  * The one place the JSON parse happens (ingest-pipeline.md §8.1's v1 nuance — see edge.ts).
- * Reads a validated org's raw envelope bytes, stores log lines, does the fold-merge upsert, and
- * stores exemplars.
+ * Reads a validated org's raw envelope bytes, stores log lines, adds grouped request logs (route
+ * deltas), does the fold-merge upsert, and stores exemplars.
  */
 export interface ProcessResult {
   processedFolds: number;
@@ -33,6 +42,10 @@ export interface ProcessResult {
   fingerprintsSeen: string[];
   /** Cause -> effect pairs added to (root-cause-graph.md §5). */
   processedLinks: number;
+  /** Route documents (one per route per minute) the envelope's route deltas were added to. */
+  processedRoutes: number;
+  /** Route items that failed validation and were discarded. */
+  rejectedRoutes: number;
 }
 
 export async function processEnvelope(db: Db, rawBody: Buffer): Promise<ProcessResult> {
@@ -51,12 +64,24 @@ export async function processEnvelope(db: Db, rawBody: Buffer): Promise<ProcessR
   // insert failed after the folds landed, the 500 would make the sender retry the whole envelope
   // and every fold would be counted twice. Log inserts are idempotent (unique `logId`), so a
   // failure here followed by a retry is harmless.
+  // A line may leave out its service and take it from the last `service` item before it in this
+  // body (CAPABILITY_SERVICE_ITEMS): the description is then sent once per batch, not per line.
+  let service: ServiceContext | undefined;
   for (const item of items) {
+    if (item.type === "service") {
+      const parsed = ServiceContextSchema.safeParse(item.payload);
+      service = parsed.success ? parsed.data : undefined;
+      continue;
+    }
     if (item.type !== "log") continue;
     // Unlike folds/exemplars (which the SDK produces and this processor trusts), log lines are
     // stored as-is and later served back to users — so each one is validated against the schema
     // here. A malformed line is dropped; it must never poison the batch or the collection.
-    const parsed = LogEntrySchema.safeParse(item.payload);
+    const line =
+      item.payload.service === undefined && service !== undefined
+        ? { ...item.payload, service }
+        : item.payload;
+    const parsed = LogEntrySchema.safeParse(line);
     if (parsed.success) validLogs.push(parsed.data);
     else rejectedLogs++;
   }
@@ -64,6 +89,26 @@ export async function processEnvelope(db: Db, rawBody: Buffer): Promise<ProcessR
   // carries hundreds of lines, and the folds below are per-fingerprint (a handful), not per-line.
   const stored = await insertLogs(db, validLogs);
   rejectedLogs += stored.rejected;
+
+  // Grouped request logs (route.ts) next, in one bulk write, and still before the folds. A route
+  // delta is an increment like a fold, so neither can be made safe to retry by itself; what the
+  // order buys is that a failure here (the database unreachable, the usual case) fails the request
+  // before any fold has counted, and the sender's retry counts everything once. Running them after
+  // the folds instead would put every fold at risk of double counting whenever this write failed.
+  // What is left: a fold failing after this write, or a write that half-landed, means the retry
+  // adds those route counts twice — request counts slightly high for one minute, the cheaper error.
+  const validRoutes: RouteDelta[] = [];
+  let rejectedRoutes = 0;
+  for (const item of items) {
+    if (item.type !== "route") continue;
+    // Validated like log lines, not trusted like folds: these keys become field names and the
+    // values are served back.
+    const parsed = RouteDeltaSchema.safeParse(item.payload);
+    if (parsed.success) validRoutes.push(parsed.data);
+    else rejectedRoutes++;
+  }
+  const routes = await applyRouteDeltas(db, validRoutes);
+  rejectedRoutes += routes.rejected;
 
   // Older SDKs send folds without the service, and no SDK sends the environment with a fold; the
   // example events in the same envelope carry both.
@@ -109,6 +154,8 @@ export async function processEnvelope(db: Db, rawBody: Buffer): Promise<ProcessR
     alertCandidates,
     fingerprintsSeen: [...fingerprintsSeen],
     processedLinks,
+    processedRoutes: routes.applied,
+    rejectedRoutes,
   };
 }
 
