@@ -151,9 +151,10 @@ which happens by itself when your app exits.
 
 Errors are counted in memory and sent every 5 seconds by a background thread, so your app never
 waits. A repeated error takes about 0.04 ms. Log lines cost nothing measurable, or about 0.01 ms
-each if you send them. Memory is capped at 8 MB for errors, past which new ones are counted together
-as one issue, and at 4 MB for log lines, past which they are dropped and counted. If BugBuster is
-down, both are dropped and counted.
+each if you send them; they go out every second, or at once when 512 KB is waiting. Memory is
+capped at 8 MB for errors, past which new ones are counted together as one issue, and at 4 MB for
+log lines, past which they are dropped and counted. If BugBuster is down, both are dropped and
+counted.
 
 ## Good to know
 

@@ -20,7 +20,7 @@ from traceback import TracebackException
 from urllib.parse import urlsplit
 
 from bugbuster import wire
-from bugbuster.fields import copy_fields
+from bugbuster.fields import copy_fields_sized
 from bugbuster.formatting import MAX_MESSAGE_CHARS, BeforeSend, format_example
 from bugbuster.grouping import DropCounts, Example, Group, GroupTable
 from bugbuster.guard import capturing, is_capturing
@@ -48,9 +48,14 @@ from bugbuster.workers import call_at_server_stop, call_at_worker_exit
 
 DEFAULT_AGENT_SOCKET = "/var/run/bugbuster/agent.sock"
 FLUSH_INTERVAL_SECONDS = 5.0
+# Log lines go out more often than errors, which are counted over the longer window: a busy app's
+# lines would otherwise fill their buffer between two sends. As in the Node SDK.
+LOG_FLUSH_INTERVAL_SECONDS = 1.0
 MAX_BUFFER_BYTES = 8 * 1024 * 1024
 MAX_LOG_BUFFER_BYTES = 4 * 1024 * 1024
 MAX_BATCH_BYTES = 512 * 1024
+# Log lines waiting past this are sent at once, without waiting for the next second.
+LOG_SEND_NOW_BYTES = MAX_BATCH_BYTES
 # How long the backend's "stop sending me examples of this error" lasts (packages/types).
 SUPPRESSION_SECONDS = 10 * 60
 # The error type the Node SDK gives a reported message that is not an exception.
@@ -89,6 +94,7 @@ class Client:
         self._thread: threading.Thread | None = None
         self._thread_lock = threading.Lock()
         self._flush_lock = threading.Lock()
+        self._wake = threading.Event()  # wakes the background thread before its time
         # Set by the backend's directives.
         self._sample_rate = 1.0
         self._log_sample_rate = 1.0
@@ -200,17 +206,21 @@ class Client:
                 fields = logged.get_fields()
                 if logged.error is not None:
                     error = logged.error
-                    fields = {"error": f"{_type_name(error)}: {_message_of(error)}", **fields}
+                    fields = {**fields, "error": f"{_type_name(error)}: {_message_of(error)}"}
+                copied, chars = copy_fields_sized(fields) if fields else ({}, 0)
                 line = LogLine(
                     timestamp=logged.timestamp,
                     level=logged.level,
                     logger=logged.logger,
                     message=logged.get_message()[:MAX_LOG_MESSAGE_CHARS],
-                    fields=copy_fields(fields) if fields else {},
+                    fields=copied,
+                    fields_chars=chars,
                 )
                 if not self._logs.add(line):
                     self._table.add_drops(DropCounts(buffer_full=1))
                 self._ensure_thread()
+                if self._logs.used_bytes >= LOG_SEND_NOW_BYTES:
+                    self._wake.set()  # a batch is waiting: send it now rather than lose lines
         except Exception as problem:
             self._debug(f"could not capture a log line: {problem!r}")
 
@@ -229,13 +239,28 @@ class Client:
                 call_at_server_stop(flush)
 
     def _run(self) -> None:
-        stopping = self._stopping
-        while not stopping.wait(FLUSH_INTERVAL_SECONDS):
-            self.flush()
+        """Sends errors every 5 seconds, and log lines every second or as soon as a batch's
+        worth is waiting."""
+        stopping, wake = self._stopping, self._wake
+        errors_due = time.monotonic() + FLUSH_INTERVAL_SECONDS
+        while not stopping.is_set():
+            wait = errors_due - time.monotonic()
+            if self._options.log_level is not None:
+                wait = min(wait, LOG_FLUSH_INTERVAL_SECONDS)
+            wake.wait(max(wait, 0.0))
+            wake.clear()
+            if stopping.is_set():
+                break
+            if time.monotonic() >= errors_due:
+                self.flush()
+                errors_due = time.monotonic() + FLUSH_INTERVAL_SECONDS
+            else:
+                self.flush(logs_only=True)
         self.flush()
 
-    def flush(self, max_wait: float = -1) -> None:
-        """Sends everything captured so far. Never raises, but can take most of a minute.
+    def flush(self, max_wait: float = -1, *, logs_only: bool = False) -> None:
+        """Sends everything captured so far, or only the log lines. Never raises, but can take
+        most of a minute.
 
         If another thread is already sending, waits up to `max_wait` seconds for its turn.
         """
@@ -244,7 +269,7 @@ class Client:
             return
         try:
             with capturing():
-                self._flush()
+                self._flush(logs_only=logs_only)
         except Exception as problem:
             self._debug(f"could not send errors: {problem!r}")
         finally:
@@ -261,11 +286,17 @@ class Client:
         except Exception as problem:  # Python starts no threads while it is exiting
             self._debug(f"could not send errors: {problem!r}")
 
-    def _flush(self) -> None:
+    def _flush(self, *, logs_only: bool = False) -> None:
         if time.monotonic() < self._paused_until:
             return  # the backend asked for a pause; errors keep being counted meanwhile
-        groups, drops = self._table.drain()
-        records = [record for group in groups if (record := self._build_record(group)) is not None]
+        records: list[wire.Record] = []
+        # The drops are reported with the errors, every 5 seconds.
+        drops: DropCounts | None = None
+        if not logs_only:
+            groups, drops = self._table.drain()
+            records = [
+                record for group in groups if (record := self._build_record(group)) is not None
+            ]
         # Errors go first: they matter more, and an app that is exiting may not wait for the rest.
         for line in self._logs.drain():
             # One at a time, so that a strange one (a date in the year 50,000) loses nothing else.
@@ -278,11 +309,12 @@ class Client:
                 self._debug(f"could not send a log line: {problem!r}")
         pending = list(wire.split_into_batches(records, MAX_BATCH_BYTES))
         if not pending:
-            self._table.add_drops(drops)  # report them along with the next error
+            if drops is not None:
+                self._table.add_drops(drops)  # report them along with the next error
             return
 
         # With the first batch only: the backend adds up every one of these it gets.
-        unreported_drops: DropCounts | None = drops
+        unreported_drops = drops
         while pending:
             payload = b"".join(record.data for record in pending[0])
             if unreported_drops is not None:
@@ -326,7 +358,8 @@ class Client:
         for uninstall in self._listeners:
             uninstall()
         self._listeners.clear()
-        self._stopping.set()  # also wakes the background thread, which sends and then ends
+        self._stopping.set()
+        self._wake.set()  # the background thread sends what is left, and then ends
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout)

@@ -45,20 +45,26 @@ _WORD_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+")  # "dbAPIKey" is db, A
 
 
 def copy_fields(fields: Mapping[str, Any]) -> dict[str, Any]:
-    copied = _Copier().copy(fields, 0)
-    return copied if isinstance(copied, dict) else {}
+    return copy_fields_sized(fields)[0]
+
+
+def copy_fields_sized(fields: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
+    """The copy, and about how many characters it takes, counted while copying."""
+    copier = _Copier()
+    copied = copier.copy(fields, 0)
+    return (copied if isinstance(copied, dict) else {}), MAX_FIELDS_CHARS - copier.room
 
 
 class _Copier:
     def __init__(self) -> None:
-        self._room = MAX_FIELDS_CHARS
+        self.room = MAX_FIELDS_CHARS
 
     def copy(self, value: Any, depth: int) -> Any:
         try:
             copied = self._copy(value, depth)
         except Exception:  # some objects fail when they are so much as looked at
             copied = "[unreadable]"
-        self._room -= len(copied) if isinstance(copied, str) else 8
+        self.room -= len(copied) if isinstance(copied, str) else 8
         return copied
 
     def _copy(self, value: Any, depth: int) -> Any:
@@ -67,7 +73,7 @@ class _Copier:
         if isinstance(value, Enum):
             return self._copy(value.value, depth)
         if isinstance(value, str):
-            return value[: max(0, min(MAX_STRING_CHARS, self._room))]
+            return value[: max(0, min(MAX_STRING_CHARS, self.room))]
         if isinstance(value, int):
             return value if abs(value) <= MAX_SAFE_INTEGER else str(value)
         if isinstance(value, float):
@@ -80,7 +86,7 @@ class _Copier:
             if depth >= MAX_DEPTH:
                 return "[list]"
             items = islice(value, MAX_ITEMS)
-            return [self.copy(item, depth + 1) for item in items if self._room > 0]
+            return [self.copy(item, depth + 1) for item in items if self.room > 0]
         # Anything else could be slow to print, such as a database row that loads itself, or
         # private, such as a request.
         return f"<{type(value).__name__}>"
@@ -88,7 +94,7 @@ class _Copier:
     def _copy_mapping(self, value: Mapping[Any, Any], depth: int) -> dict[str, Any]:
         copied: dict[str, Any] = {}
         for key, item in islice(value.items(), MAX_ITEMS):
-            if self._room <= 0:
+            if self.room <= 0:
                 break
             name = str(self.copy(key, depth))
             copied[name] = "[redacted]" if is_sensitive(name) else self.copy(item, depth + 1)

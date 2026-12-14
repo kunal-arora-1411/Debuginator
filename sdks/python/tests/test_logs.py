@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable
 
 import pytest
 
@@ -118,6 +120,16 @@ def test_a_line_about_something_else_in_an_except_block(start):
     assert sent.counts == []
 
 
+def test_the_sdks_own_fields_win(start):
+    sent = start(capture_logs=True)
+    extra = {"logger": "the app's", "error": "the app's"}
+    log.warning("trying again", exc_info=ValueError("it broke"), extra=extra)
+    bugbuster.flush()
+    fields = sent.logs[0]["fields"]
+    assert fields["logger"] == "app.orders"
+    assert fields["error"] == "ValueError: it broke"
+
+
 def test_lines_stay_in_order(start):
     """The dashboard sorts lines from the same millisecond by id."""
     sent = start(capture_logs=True)
@@ -219,6 +231,45 @@ class TestLimits:
         assert len(sent.logs) == 1
         assert len(sent.examples) == 1
         assert sent.drops[-1]["sampledOut"] == 1
+
+
+def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.02)
+
+
+class TestSending:
+    """Errors are counted over 5 seconds, but a busy app's lines would fill their buffer in that
+    time: they go out every second, or as soon as a batch's worth is waiting."""
+
+    def test_lines_go_out_before_errors(self, start, monkeypatch):
+        monkeypatch.setattr(client_module, "LOG_FLUSH_INTERVAL_SECONDS", 0.05)
+        monkeypatch.setattr(client_module, "FLUSH_INTERVAL_SECONDS", 60)
+        sent = start(capture_logs=True)
+        bugbuster.capture_exception(ValueError("waits for its 5 seconds"))
+        log.info("goes out within the second")
+        wait_until(lambda: sent.logs)
+        assert sent.examples == []
+        assert sent.drops == []  # reported with the errors
+
+    def test_a_batchs_worth_goes_out_at_once(self, start, monkeypatch):
+        monkeypatch.setattr(client_module, "LOG_FLUSH_INTERVAL_SECONDS", 60)
+        monkeypatch.setattr(client_module, "FLUSH_INTERVAL_SECONDS", 60)
+        monkeypatch.setattr(client_module, "LOG_SEND_NOW_BYTES", 5_000)
+        sent = start(capture_logs=True)
+        for _ in range(10):
+            log.info("x" * 1_000)
+        wait_until(lambda: sent.logs)
+
+    def test_without_capture_logs_only_errors_are_sent(self, start, monkeypatch):
+        monkeypatch.setattr(client_module, "LOG_FLUSH_INTERVAL_SECONDS", 0.01)
+        monkeypatch.setattr(client_module, "FLUSH_INTERVAL_SECONDS", 0.2)
+        sent = start()
+        bugbuster.capture_exception(ValueError("it broke"))
+        wait_until(lambda: sent.examples)
+        assert len(sent.payloads) == 1  # nothing in between
 
 
 class TestTrouble:

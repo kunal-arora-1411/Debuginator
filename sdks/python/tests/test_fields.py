@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from bugbuster.fields import MAX_FIELDS_CHARS, copy_fields, is_sensitive
+from bugbuster.fields import MAX_FIELDS_CHARS, copy_fields, copy_fields_sized, is_sensitive
 
 
 class Color(Enum):
@@ -104,3 +104,10 @@ def test_hides_secrets(key):
 )
 def test_leaves_other_keys_alone(key):
     assert not is_sensitive(key)
+
+
+def test_counts_the_size_while_copying():
+    fields = {"note": "x" * 500, "order": {"id": 42, "tags": ["a", "b"]}}
+    copied, chars = copy_fields_sized(fields)
+    assert copied == fields
+    assert len(json.dumps(copied)) * 0.8 < chars < len(json.dumps(copied)) * 1.5

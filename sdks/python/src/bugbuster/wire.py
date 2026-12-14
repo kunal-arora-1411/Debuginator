@@ -128,7 +128,7 @@ def build_log_record(line: LogLine, sequence: int, service: Service) -> Record:
             "timestamp": format_timestamp(line.timestamp),
             "level": level,
             "message": line.message,
-            "fields": {"logger": line.logger, **line.fields},
+            "fields": {**line.fields, "logger": line.logger},
             "service": _service(service),
         },
     }

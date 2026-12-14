@@ -43,10 +43,11 @@ class LogLine:
     logger: str
     message: str
     fields: dict[str, Any]
+    fields_chars: int = 0  # about how many characters the fields take, from copying them
 
     @property
     def approx_bytes(self) -> int:
-        return BASE_LINE_BYTES + len(self.message) + (len(str(self.fields)) if self.fields else 0)
+        return BASE_LINE_BYTES + len(self.message) + self.fields_chars
 
 
 @dataclass(slots=True)
@@ -68,6 +69,10 @@ class LogBuffer:
             self._lines.append(line)
             self._used_bytes += size
             return True
+
+    @property
+    def used_bytes(self) -> int:
+        return self._used_bytes
 
     def drain(self) -> list[LogLine]:
         with self._lock:
