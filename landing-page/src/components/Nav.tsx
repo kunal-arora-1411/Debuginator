@@ -119,11 +119,19 @@ export function Nav() {
         <Brand />
 
         <nav aria-label="Primary" className={`primary-nav${mobile ? " is-open" : ""}`}>
-          <ul className="nav-list" onMouseLeave={leave}>
+          <ul className="nav-list" onPointerLeave={(event) => {
+            if (event.pointerType === "mouse" && !mobile) leave();
+          }}>
             {menus.map((menu) => {
               const isOpen = open === menu.label;
               return (
-                <li key={menu.label} className={`nav-item${isOpen ? " is-open" : ""}`} onMouseEnter={() => enter(menu.label)}>
+                <li
+                  key={menu.label}
+                  className={`nav-item${isOpen ? " is-open" : ""}`}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse" && !mobile) enter(menu.label);
+                  }}
+                >
                   <button
                     type="button"
                     className="nav-trigger"
