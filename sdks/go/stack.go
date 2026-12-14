@@ -66,8 +66,7 @@ func (r frameRules) frames(s stack) []fingerprint.Frame {
 }
 
 // frame maps one Go frame onto the frame every SDK fingerprints, `function@basename:line`.
-//
-// PROPOSED, waiting on question 2 in #15. Both rules below change fingerprints:
+// Both rules below were agreed in #15, and both change fingerprints:
 //   - A frame is the app's own if its package is the main module or under it, is package
 //     main, or is under one of the InAppInclude prefixes. Everything else (the standard
 //     library, dependencies) is library code.
@@ -143,12 +142,10 @@ func sourceOf(frames []fingerprint.Frame) fingerprint.Frame {
 	return fingerprint.Frame{Function: "<unknown>", File: "<unknown>"}
 }
 
-// formatStack writes frames the way Go prints a goroutine's stack, under a first line naming
-// the error.
-func formatStack(headline string, frames []fingerprint.Frame) string {
+// formatFrames writes frames the way Go prints a goroutine's stack. An exception's stacktrace is
+// this under a first line naming the error.
+func formatFrames(frames []fingerprint.Frame) string {
 	var b strings.Builder
-	b.WriteString(headline)
-	b.WriteString("\n\n")
 	for _, f := range frames {
 		b.WriteString(f.Function)
 		b.WriteString("()\n\t")

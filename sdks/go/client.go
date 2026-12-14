@@ -8,12 +8,12 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/kunal-arora-1411/Debuginator/sdks/go/internal/fingerprint"
 	"github.com/kunal-arora-1411/Debuginator/sdks/go/internal/fold"
 	"github.com/kunal-arora-1411/Debuginator/sdks/go/internal/redact"
 	"github.com/kunal-arora-1411/Debuginator/sdks/go/internal/transport"
@@ -33,6 +33,17 @@ type capture struct {
 	at       time.Time
 }
 
+// pending is what an occurrence's event is built from, if the fold keeps it as an example.
+// Building one (ids, redacting the message) waits until then: in a storm, almost every
+// occurrence is only counted.
+type pending struct {
+	kind     string
+	typeName string
+	message  string
+	at       time.Time
+	stack    *stackInfo
+}
+
 // client is one Init's worth of state. The hot path (capture) touches only the buffer and
 // atomics; everything else belongs to the background goroutine started by start.
 type client struct {
@@ -41,7 +52,8 @@ type client struct {
 	rules     frameRules
 	transport transport.Transport
 
-	queue chan capture
+	queue   chan capture
+	yieldAt int // how full the buffer is when a capture yields (see enqueue)
 
 	// Counted on the hot path, reported in each batch's meta item (ingest-pipeline.md §3.4).
 	droppedBufferFull atomic.Int64
@@ -55,7 +67,8 @@ type client struct {
 	closeOnce     sync.Once
 
 	// The rest belongs to the background goroutine.
-	table           *fold.Table
+	table           *fold.Table[pending]
+	stacks          *stackCache
 	seen            map[string]struct{}
 	newThisWindow   map[string]struct{}
 	suppressedUntil map[string]time.Time
@@ -86,10 +99,11 @@ func newClient(opts Options) *client {
 		rules:           newFrameRules(opts.InAppInclude),
 		transport:       opts.newTransport(),
 		queue:           make(chan capture, opts.BufferSize),
+		yieldAt:         max(opts.BufferSize*3/4, 1),
 		flushRequests:   make(chan chan bool),
 		stopRequests:    make(chan context.Context),
 		done:            make(chan struct{}),
-		table:           fold.NewTable(opts.MaxLiveFingerprints),
+		table:           fold.NewTable[pending](opts.MaxLiveFingerprints),
 		seen:            map[string]struct{}{},
 		newThisWindow:   map[string]struct{}{},
 		suppressedUntil: map[string]time.Time{},
@@ -103,6 +117,7 @@ func newClient(opts Options) *client {
 	if opts.clock != nil {
 		c.now = opts.clock
 	}
+	c.stacks = newStackCache(c.service.Name, c.rules, defaultStackCacheBytes)
 	c.sampleRate.Store(math.Float64bits(1))
 	return c
 }
@@ -133,6 +148,13 @@ func (c *client) enqueue(cp capture) {
 		return
 	}
 	cp.at = c.now()
+	if len(c.queue) >= c.yieldAt {
+		// The background goroutine is falling behind, most likely because it has not had a
+		// turn: on a busy or single CPU, a goroutine capturing in a loop can fill the buffer
+		// before it runs. Give it this goroutine's turn. That is a yield, not a wait: this
+		// goroutine is runnable again at once, and drops the error if the buffer is still full.
+		runtime.Gosched()
+	}
 	select {
 	case c.queue <- cp:
 		bytes := int64(len(c.queue)) * approxCaptureBytes
@@ -156,7 +178,7 @@ func (c *client) run() {
 	for {
 		select {
 		case cp := <-c.queue:
-			c.process(cp)
+			c.process(&cp)
 		case <-ticker.C:
 			c.startFlush(nil)
 		case waiter := <-c.flushRequests:
@@ -176,54 +198,60 @@ func (c *client) processQueued() {
 	for {
 		select {
 		case cp := <-c.queue:
-			c.process(cp)
+			c.process(&cp)
 		default:
 			return
 		}
 	}
 }
 
-// process works out an error's fingerprint and example, and counts it.
-func (c *client) process(cp capture) {
-	frames := c.rules.frames(cp.stack)
-	fp := fingerprint.Compute(cp.typeName, frames, c.service.Name)
+// process fingerprints an occurrence and counts it. What it costs per stack (reading frames,
+// the fingerprint, redacting the frames) is done once per stack, and the event is built only if
+// the fold keeps the occurrence as an example (see event).
+func (c *client) process(cp *capture) {
+	info := c.stacks.lookup(cp.typeName, &cp.stack)
+	fp := info.fingerprint
 	_, known := c.seen[fp]
 	if !known {
 		c.seen[fp] = struct{}{}
 		c.newThisWindow[fp] = struct{}{}
 	}
-
-	source := sourceOf(frames)
-	message := cp.message
-	if c.opts.ExcludeMessages {
-		message = ""
-	}
-	details := &wire.ErrorDetails{Type: cp.typeName, Message: redact.String(message)}
-	if cp.kind == wire.EventException {
-		headline := cp.typeName
-		if message != "" {
-			headline += ": " + message
-		}
-		details.Stacktrace = redact.String(formatStack(headline, frames))
-	}
-
-	c.table.Record(fold.Occurrence{
+	c.table.Record(fold.Occurrence[pending]{
 		Fingerprint: fp,
 		IsNew:       !known,
 		Release:     c.opts.Release,
-		Event: wire.Event{
-			EventID:      c.newID(),
-			Fingerprint:  fp,
-			ExemplarRole: wire.RoleFirst, // the fold assigns the real role
-			Timestamp:    wire.Time(cp.at),
-			Type:         cp.kind,
-			// Random until requests are followed across services (phase 5 of #15).
-			Trace:   wire.Trace{TraceID: c.randomHex(16), SpanID: c.randomHex(8)},
-			Service: c.service,
-			Source:  wire.Source{Function: source.Function, File: source.File, Line: source.Line},
-			Error:   details,
-		},
+		At:          cp.at,
+		Service:     c.service.Name,
+		Example:     pending{kind: cp.kind, typeName: cp.typeName, message: cp.message, at: cp.at, stack: info},
 	})
+}
+
+// event builds the event for an occurrence the fold kept as an example.
+func (c *client) event(p pending, role string) wire.Event {
+	message := p.message
+	if c.opts.ExcludeMessages {
+		message = ""
+	}
+	details := &wire.ErrorDetails{Type: p.typeName, Message: redact.String(message)}
+	if p.kind == wire.EventException {
+		headline := p.typeName
+		if message != "" {
+			headline += ": " + message
+		}
+		details.Stacktrace = redact.String(headline) + "\n\n" + p.stack.frames
+	}
+	return wire.Event{
+		EventID:      c.newID(),
+		Fingerprint:  p.stack.fingerprint,
+		ExemplarRole: role,
+		Timestamp:    wire.Time(p.at),
+		Type:         p.kind,
+		// Random until requests are followed across services (phase 5 of #15).
+		Trace:   wire.Trace{TraceID: c.randomHex(16), SpanID: c.randomHex(8)},
+		Service: c.service,
+		Source:  p.stack.source,
+		Error:   details,
+	}
 }
 
 // batch is one request's worth of encoded lines.
@@ -339,23 +367,28 @@ func (c *client) build() ([]batch, wire.DropCounters) {
 			delete(c.suppressedUntil, g.Delta.Fingerprint)
 		}
 
-		items := make([]wire.Item, 0, 1+len(g.Exemplars))
-		if suppressed {
-			g.Delta.Exemplars = nil // counts only, for now (headers.ts)
+		// A suppressed error sends its count only, for now (headers.ts), so no events are built.
+		var events []wire.Event
+		if !suppressed {
+			events = make([]wire.Event, len(g.Examples))
+			g.Delta.Exemplars = make([]string, len(g.Examples))
+			for i, ex := range g.Examples {
+				events[i] = c.event(ex.Value, ex.Role)
+				g.Delta.Exemplars[i] = events[i].EventID
+			}
 		}
+		items := make([]wire.Item, 0, 1+len(events))
 		priority := wire.PriorityCount
 		if isNew {
 			priority = wire.PriorityNewError
 		}
 		items = append(items, wire.Item{Type: wire.TypeFold, Priority: priority, Payload: g.Delta})
-		if !suppressed {
-			for _, ev := range g.Exemplars {
-				p := wire.PriorityExemplar
-				if isNew || (ev.Error != nil && strings.HasPrefix(ev.Error.Code, "5")) {
-					p = wire.PriorityNewError
-				}
-				items = append(items, wire.Item{Type: wire.TypeExemplar, Priority: p, Payload: ev})
+		for _, ev := range events {
+			p := wire.PriorityExemplar
+			if isNew || (ev.Error != nil && strings.HasPrefix(ev.Error.Code, "5")) {
+				p = wire.PriorityNewError
 			}
+			items = append(items, wire.Item{Type: wire.TypeExemplar, Priority: p, Payload: ev})
 		}
 		data, skipped := wire.Encode(items)
 		if skipped > 0 {

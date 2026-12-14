@@ -43,14 +43,22 @@ func Enabled() bool { return current.Load() != nil }
 // CaptureError reports err. It returns at once: the error is sent in the background. A nil
 // err is ignored.
 //
-// Go errors do not record where they were created, so the stack reported is the one that
-// called CaptureError.
+// Errors are grouped into issues by their type and stack. Go errors do not record where they
+// were created, so the stack is the one that called CaptureError, unless an error in err's
+// chain carries its own: one wrapped with WithStack, or one from github.com/pkg/errors (or
+// another library with its StackTrace method). Capture errors where they happen, or wrap them
+// with WithStack there: otherwise every error captured on one line, such as in middleware that
+// reports every handler's error, is grouped as one issue.
 func CaptureError(err error) {
 	if err == nil {
 		return
 	}
 	if c := current.Load(); c != nil {
-		c.captureError(err, callers(1))
+		s, ok := stackFromChain(err)
+		if !ok {
+			s = callers(1)
+		}
+		c.captureError(err, s)
 	}
 }
 

@@ -17,25 +17,17 @@ const panicType = "panic"
 
 // typeName names an error's type, as in "*fs.PathError". It is part of the fingerprint.
 //
-// Wrappers made by fmt.Errorf("...: %w", err) and errors.Join only add text, so the type is
-// read from the error they wrap: fmt.Errorf("open config: %w", err) with a *fs.PathError is a
-// *fs.PathError. Errors from errors.New are all *errors.errorString, and are told apart by
-// their stack.
+// Wrappers that only add text or a stack are seen through, and the type is read from the error
+// they wrap: fmt.Errorf("open config: %w", err) with a *fs.PathError is a *fs.PathError. Those
+// are the wrappers made by fmt.Errorf with %w, errors.Join, WithStack, and pkg/errors' Wrap,
+// WithStack and WithMessage. Errors from errors.New are all *errors.errorString, and are told
+// apart by their stack.
 func typeName(err error) string {
-	for range 100 { // a bound, in case an error wraps itself
-		var next error
-		switch e := err.(type) {
-		case interface{ Unwrap() error }:
-			if isStdlibWrapper(err) {
-				next = e.Unwrap()
-			}
-		case interface{ Unwrap() []error }:
-			if isStdlibWrapper(err) {
-				if wrapped := e.Unwrap(); len(wrapped) > 0 {
-					next = wrapped[0]
-				}
-			}
+	for range maxChain {
+		if !isTextWrapper(err) {
+			break
 		}
+		next := unwrapFirst(err)
 		if next == nil {
 			break
 		}
@@ -44,12 +36,20 @@ func typeName(err error) string {
 	return reflect.TypeOf(err).String()
 }
 
-func isStdlibWrapper(err error) bool {
-	switch reflect.TypeOf(err).String() {
-	case "*fmt.wrapError", "*fmt.wrapErrors", "*errors.joinError":
-		return true
-	}
-	return false
+func isTextWrapper(err error) bool {
+	t := reflect.TypeOf(err)
+	return t != nil && t.Kind() == reflect.Pointer && textWrappers[typeID{t.Elem().PkgPath(), t.Elem().Name()}]
+}
+
+type typeID struct{ pkg, name string }
+
+var textWrappers = map[typeID]bool{
+	{"fmt", "wrapError"}:                     true,
+	{"fmt", "wrapErrors"}:                    true,
+	{"errors", "joinError"}:                  true,
+	{sdkPackage, "withStack"}:                true,
+	{"github.com/pkg/errors", "withStack"}:   true,
+	{"github.com/pkg/errors", "withMessage"}: true,
 }
 
 // messageOf returns err.Error(), capped, without letting a faulty Error method crash the app.

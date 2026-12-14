@@ -15,9 +15,14 @@ import (
 const AgentTimeout = 2 * time.Second
 
 // Agent writes each batch to the BugBuster Agent's Unix socket and forgets it: the Agent
-// compresses, retries and spools (ingest-pipeline.md §6). It speaks the same one-way protocol
-// as packages/sdk-node/src/transport/uds-transport.ts: write the batch, close the writing side,
-// and wait for the Agent to close the connection once it has read everything.
+// compresses, retries and spools (ingest-pipeline.md §6). It speaks protocol 1 of
+// packages/types/src/agent-protocol.ts, which every Agent still accepts: one connection per
+// batch. It writes the batch, closes the writing side, and waits for the Agent to close the
+// connection once it has read everything.
+//
+// Protocol 2 (one kept connection, and the backend's directives passed down by the Agent) is a
+// later change, as #47 is for the Python SDK. Until then, an app behind an Agent does not get
+// the backend's sampling and suppression directives.
 type Agent struct {
 	SocketPath string
 }
@@ -57,7 +62,7 @@ func (a *Agent) Send(ctx context.Context, payload []byte) (*Directives, error) {
 			return nil, fmt.Errorf("writing to the BugBuster Agent: %w", err)
 		}
 	}
-	// The Agent closes its side once it has everything; it sends nothing back.
+	// The Agent closes its side once it has everything; in protocol 1 it sends nothing back.
 	if _, err := io.Copy(io.Discard, conn); err != nil {
 		return nil, fmt.Errorf("the BugBuster Agent did not confirm the batch: %w", err)
 	}

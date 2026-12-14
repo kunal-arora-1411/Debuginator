@@ -5,6 +5,11 @@
 // example roles in the same order, the same cap on examples, and the same shared
 // "__coarsened__" group once the table is full. It is not safe for concurrent use: only the
 // SDK's background goroutine touches it.
+//
+// Like fold.ts's lazyEvent, the table does not hold events. Each occurrence carries an example
+// of type E, the cheap raw material an event is built from, and Drain hands back only the few
+// it keeps, so in a storm the work of building an event (ids, redaction) is done a handful of
+// times per window instead of once per occurrence.
 package fold
 
 import (
@@ -25,7 +30,7 @@ const MaxExemplars = 6
 const MaxCauses = 16
 
 // Occurrence is one error to count.
-type Occurrence struct {
+type Occurrence[E any] struct {
 	Fingerprint string
 	// IsNew is true only the first time this process has seen the fingerprint.
 	IsNew      bool
@@ -35,10 +40,20 @@ type Occurrence struct {
 	Release    string
 	// CausedBy is the issue another service failed with earlier in the same request.
 	CausedBy string
-	Event    wire.Event
+	// At is when it happened, and Service the service it happened in.
+	At      time.Time
+	Service string
+	// Example is what to build this occurrence's event from, if it is kept as an example.
+	Example E
 }
 
-type entry struct {
+// slot is a kept example. seq tells occurrences apart, as fold.ts does with event ids.
+type slot[E any] struct {
+	seq   uint64
+	value E
+}
+
+type entry[E any] struct {
 	windowStart    time.Time
 	count          int
 	userIDs        []string
@@ -47,55 +62,57 @@ type entry struct {
 	durations      []float64
 	releases       []string
 	service        string
-	first          *wire.Event
-	last           *wire.Event
-	slowest        *wire.Event
+	first          slot[E]
+	last           slot[E]
+	slowest        slot[E]
 	slowestMs      float64
-	novelStack     *wire.Event
-	perRelease     map[string]*wire.Event
+	novelStack     *slot[E]
+	perRelease     map[string]slot[E]
 	releaseOrder   []string
 	causedBy       map[string]int
 }
 
 // Table groups occurrences by fingerprint until Drain.
-type Table struct {
+type Table[E any] struct {
 	maxLive int
-	entries map[string]*entry
+	entries map[string]*entry[E]
 	order   []string // insertion order, so Drain's output is stable
+	seq     uint64
 }
 
 // NewTable returns a table that holds at most maxLive fingerprints, plus the coarsened group.
-func NewTable(maxLive int) *Table {
+func NewTable[E any](maxLive int) *Table[E] {
 	if maxLive < 1 {
 		maxLive = 1
 	}
-	return &Table{maxLive: maxLive, entries: map[string]*entry{}}
+	return &Table[E]{maxLive: maxLive, entries: map[string]*entry[E]{}}
 }
 
 // Len is how many groups the table holds.
-func (t *Table) Len() int { return len(t.entries) }
+func (t *Table[E]) Len() int { return len(t.entries) }
 
 // Record counts one occurrence.
-func (t *Table) Record(o Occurrence) {
+func (t *Table[E]) Record(o Occurrence[E]) {
 	key := o.Fingerprint
 	if _, ok := t.entries[key]; !ok && len(t.entries) >= t.maxLive {
 		key = CoarsenedKey
 	}
-	event := o.Event
+	t.seq++
+	s := slot[E]{seq: t.seq, value: o.Example}
 
 	e, ok := t.entries[key]
 	if !ok {
-		e = &entry{
-			windowStart:    time.Time(event.Timestamp),
+		e = &entry[E]{
+			windowStart:    o.At,
 			count:          1,
 			userIDSet:      map[string]struct{}{},
 			endpointCounts: map[string]int{},
-			service:        event.Service.Name,
-			first:          &event,
-			last:           &event,
-			slowest:        &event,
+			service:        o.Service,
+			first:          s,
+			last:           s,
+			slowest:        s,
 			slowestMs:      math.Inf(-1),
-			perRelease:     map[string]*wire.Event{},
+			perRelease:     map[string]slot[E]{},
 			causedBy:       map[string]int{},
 		}
 		if o.UserID != "" {
@@ -110,11 +127,11 @@ func (t *Table) Record(o Occurrence) {
 		}
 		if o.Release != "" {
 			e.releases = append(e.releases, o.Release)
-			e.perRelease[o.Release] = &event
+			e.perRelease[o.Release] = s
 			e.releaseOrder = append(e.releaseOrder, o.Release)
 		}
 		if o.IsNew {
-			e.novelStack = &event
+			e.novelStack = &s
 		}
 		if o.CausedBy != "" {
 			e.causedBy[o.CausedBy] = 1
@@ -142,43 +159,45 @@ func (t *Table) Record(o Occurrence) {
 		e.durations = append(e.durations, *o.DurationMs)
 		if *o.DurationMs > e.slowestMs {
 			e.slowestMs = *o.DurationMs
-			e.slowest = &event
+			e.slowest = s
 		}
 	}
 	if o.Release != "" {
 		if _, seen := e.perRelease[o.Release]; !seen {
 			e.releases = append(e.releases, o.Release)
-			e.perRelease[o.Release] = &event
+			e.perRelease[o.Release] = s
 			e.releaseOrder = append(e.releaseOrder, o.Release)
 		}
 	}
-	e.last = &event
+	e.last = s
 }
 
-func (e *entry) addUser(id string) {
+func (e *entry[E]) addUser(id string) {
 	if _, ok := e.userIDSet[id]; !ok {
 		e.userIDSet[id] = struct{}{}
 		e.userIDs = append(e.userIDs, id)
 	}
 }
 
-// Group is one fingerprint's count for the window, and the examples it points to.
-type Group struct {
-	Delta     wire.FoldDelta
-	Exemplars []wire.Event
+// Example is one kept example and the role it was kept for.
+type Example[E any] struct {
+	Role  string
+	Value E
+}
+
+// Group is one fingerprint's count for the window, and the examples kept for it. Delta's
+// Exemplars is left empty: the caller fills it with the ids of the events it builds from
+// Examples, in the same order.
+type Group[E any] struct {
+	Delta    wire.FoldDelta
+	Examples []Example[E]
 }
 
 // Drain empties the table into one group per fingerprint, in the order they were first seen.
-func (t *Table) Drain(now time.Time) []Group {
-	groups := make([]Group, 0, len(t.order))
+func (t *Table[E]) Drain(now time.Time) []Group[E] {
+	groups := make([]Group[E], 0, len(t.order))
 	for _, key := range t.order {
 		e := t.entries[key]
-		exemplars := e.selectExemplars()
-		ids := make([]string, len(exemplars))
-		for i := range exemplars {
-			exemplars[i].ExemplarRole = e.roleFor(exemplars[i].EventID)
-			ids[i] = exemplars[i].EventID
-		}
 		delta := wire.FoldDelta{
 			Fingerprint:       key,
 			WindowStart:       wire.Time(e.windowStart),
@@ -188,7 +207,6 @@ func (t *Table) Drain(now time.Time) []Group {
 			EndpointCounts:    e.endpointCounts,
 			DurationSamplesMs: e.durations,
 			Service:           e.service,
-			Exemplars:         ids,
 		}
 		if len(e.releases) > 0 {
 			delta.Release = e.releases[0]
@@ -196,46 +214,48 @@ func (t *Table) Drain(now time.Time) []Group {
 		if len(e.causedBy) > 0 {
 			delta.CausedBy = e.causedBy
 		}
-		groups = append(groups, Group{Delta: delta, Exemplars: exemplars})
+		groups = append(groups, Group[E]{Delta: delta, Examples: e.selectExamples()})
 	}
-	t.entries = map[string]*entry{}
+	t.entries = map[string]*entry[E]{}
 	t.order = nil
 	return groups
 }
 
-// selectExemplars picks up to MaxExemplars examples, in fold.ts's order of importance.
-func (e *entry) selectExemplars() []wire.Event {
-	seen := map[string]struct{}{}
-	var selected []wire.Event
-	push := func(ev *wire.Event) {
-		if ev == nil || len(selected) >= MaxExemplars {
+// selectExamples picks up to MaxExemplars examples, in fold.ts's order of importance, each
+// with the role fold.ts gives it.
+func (e *entry[E]) selectExamples() []Example[E] {
+	seen := map[uint64]struct{}{}
+	var selected []Example[E]
+	push := func(s *slot[E]) {
+		if s == nil || len(selected) >= MaxExemplars {
 			return
 		}
-		if _, dup := seen[ev.EventID]; dup {
+		if _, dup := seen[s.seq]; dup {
 			return
 		}
-		seen[ev.EventID] = struct{}{}
-		selected = append(selected, *ev)
+		seen[s.seq] = struct{}{}
+		selected = append(selected, Example[E]{Role: e.roleFor(s.seq), Value: s.value})
 	}
 	push(e.novelStack)
-	push(e.first)
-	push(e.last)
-	push(e.slowest)
+	push(&e.first)
+	push(&e.last)
+	push(&e.slowest)
 	for _, release := range e.releaseOrder {
-		push(e.perRelease[release])
+		s := e.perRelease[release]
+		push(&s)
 	}
 	return selected
 }
 
-func (e *entry) roleFor(eventID string) string {
+func (e *entry[E]) roleFor(seq uint64) string {
 	switch {
-	case e.novelStack != nil && e.novelStack.EventID == eventID:
+	case e.novelStack != nil && e.novelStack.seq == seq:
 		return wire.RoleNovelStack
-	case e.first.EventID == eventID:
+	case e.first.seq == seq:
 		return wire.RoleFirst
-	case e.last.EventID == eventID:
+	case e.last.seq == seq:
 		return wire.RoleLast
-	case e.slowest.EventID == eventID:
+	case e.slowest.seq == seq:
 		return wire.RoleSlowest
 	default:
 		return wire.RoleOnePerRelease

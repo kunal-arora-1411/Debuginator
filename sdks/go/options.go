@@ -14,7 +14,7 @@ import (
 const (
 	DefaultAgentSocketPath     = "/var/run/bugbuster/agent.sock"
 	DefaultEnvironment         = "production"
-	DefaultBufferSize          = 1024
+	DefaultBufferSize          = 4096
 	DefaultMaxLiveFingerprints = 10_000
 	DefaultFlushInterval       = 5 * time.Second
 	DefaultFlushTimeout        = 2 * time.Second
@@ -56,7 +56,8 @@ type Options struct {
 	Debug bool
 
 	// BufferSize is how many captured errors can wait for the background goroutine. Past it,
-	// errors are dropped and counted, never waited for. Default: 1024.
+	// errors are dropped and counted, never waited for. Each waiting error takes about 600
+	// bytes plus its message. Default: 4096, about 2.4 MB.
 	BufferSize int
 	// MaxLiveFingerprints is how many different errors are counted separately between two
 	// sends. Past it, new ones share one "__coarsened__" group. Default: 10,000.
