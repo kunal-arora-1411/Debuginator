@@ -3,9 +3,9 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { platform } from "node:process";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { zstdDecompressSync } from "node:zlib";
-import { decodeEnvelopeItems, encodeEnvelope } from "@bugbusterhq/types";
+import { decodeEnvelopeItems, encodeEnvelope, SUPPRESSION_WINDOW_MS } from "@bugbusterhq/types";
 import type { Envelope } from "@bugbusterhq/types";
 import { UdsServer } from "../../src/uds-server.js";
 import { AgentHttpClient } from "../../src/http-client.js";
@@ -276,6 +276,106 @@ describe("UdsServer — one kept connection per SDK (protocol 2)", () => {
     expect(receivedBodies).toHaveLength(1);
   });
 });
+
+describe("UdsServer — suppression for SDKs that never say hello", () => {
+  const SUPPRESSED = "fp_0123456789abcdef";
+  const line = (item: object) => `${JSON.stringify(item)}\n`;
+  const fold = (fingerprint: string, eventIds: string[]) =>
+    line({
+      type: "fold",
+      priority: 3,
+      payload: {
+        fingerprint,
+        windowStart: new Date(0).toISOString(),
+        windowEnd: new Date().toISOString(),
+        count: eventIds.length,
+        userIds: [],
+        endpointCounts: {},
+        durationSamplesMs: [],
+        exemplars: eventIds,
+      },
+    });
+  const exemplar = (fingerprint: string, eventId: string) =>
+    line({ type: "exemplar", priority: 2, payload: { eventId, fingerprint } });
+  /** One error of each kind, as an SDK sends them: counts first, then examples. */
+  const twoErrors = (suffix: string) =>
+    fold(SUPPRESSED, [`ev_s${suffix}`]) +
+    fold("fp_other", [`ev_o${suffix}`]) +
+    exemplar(SUPPRESSED, `ev_s${suffix}`) +
+    exemplar("fp_other", `ev_o${suffix}`);
+
+  /** What the Agent forwarded in each request after the first, which brings the instructions. */
+  const forwarded = () =>
+    receivedBodies
+      .slice(1)
+      .map((body) => decodeEnvelopeItems(zstdDecompressSync(body)))
+      .map((items) => ({
+        folds: items.filter((i) => i.type === "fold").map((i) => i.payload.fingerprint),
+        examples: items.filter((i) => i.type === "exemplar").map((i) => i.payload.eventId),
+      }));
+
+  let server: UdsServer;
+  beforeEach(async () => {
+    httpServer.removeAllListeners("request");
+    httpServer.on("request", (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        receivedBodies.push(Buffer.concat(chunks));
+        res.setHeader("X-BB-Suppress-Fingerprints", JSON.stringify([SUPPRESSED]));
+        res.writeHead(202).end();
+      });
+    });
+    server = new UdsServer({
+      socketPath: freshSocketPath(),
+      httpClient: new AgentHttpClient({ url: `http://127.0.0.1:${httpPort}/ingest`, apiKey: "k" }),
+      flushIntervalMs: 60_000,
+    });
+    await server.start();
+    await sendLinesOverUds(server.socketPath, fold("fp_first", []));
+    await server.flush(); // the backend answers with the fingerprint to suppress
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await server.stop();
+  });
+
+  it("drops the examples of a suppressed error, and keeps its count", async () => {
+    await sendLinesOverUds(server.socketPath, twoErrors("1"));
+    await server.flush();
+    expect(forwarded()).toEqual([{ folds: [SUPPRESSED, "fp_other"], examples: ["ev_o1"] }]);
+  });
+
+  it("leaves an SDK that said hello to suppress for itself", async () => {
+    const socket = connect(server.socketPath);
+    await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+    socket.write(line({ type: "hello", payload: { protocol: 2 } }) + twoErrors("1"));
+    await new Promise((r) => setTimeout(r, 50));
+    await server.flush();
+    expect(forwarded()).toEqual([
+      { folds: [SUPPRESSED, "fp_other"], examples: ["ev_s1", "ev_o1"] },
+    ]);
+    socket.destroy();
+  });
+
+  it("sends examples again once the suppression has run out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + SUPPRESSION_WINDOW_MS + 1);
+    await sendLinesOverUds(server.socketPath, twoErrors("1"));
+    await server.flush();
+    expect(forwarded()[0]?.examples).toEqual(["ev_s1", "ev_o1"]);
+  });
+});
+
+function sendLinesOverUds(socketPath: string, lines: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(socketPath, () => {
+      socket.end(lines);
+    });
+    socket.on("close", () => resolve());
+    socket.on("error", reject);
+  });
+}
 
 function sendOverUds(socketPath: string, envelope: Envelope): Promise<void> {
   return new Promise((resolve, reject) => {

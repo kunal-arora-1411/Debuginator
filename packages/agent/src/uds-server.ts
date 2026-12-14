@@ -17,6 +17,7 @@ import {
   encodeEnvelope,
   MAX_PROTOCOL_LINE_CHARS,
   splitIntoBatches,
+  SUPPRESSION_WINDOW_MS,
   type Directives,
 } from "@bugbusterhq/types";
 import { mergeFoldDeltas } from "./merge-fold-deltas.js";
@@ -100,6 +101,11 @@ export class UdsServer {
   private readonly serviceOf = new WeakMap<Socket, ServiceContext>();
   /** The backend's latest instructions, as the line sent to every SDK; undefined until a send. */
   private directivesLine?: string;
+  /**
+   * When each fingerprint the backend named stops being suppressed, as an SDK would track it
+   * (sdk-node/src/directives.ts). Used only for SDKs that never said hello, which cannot be told.
+   */
+  private readonly suppressedUntil = new Map<string, number>();
 
   constructor(private readonly options: UdsServerOptions) {
     this.server = createServer((socket) => this.handleConnection(socket));
@@ -151,6 +157,15 @@ export class UdsServer {
     if (line.length === 0) return;
     try {
       const item = JSON.parse(line) as EnvelopeItem | { type: "hello" };
+      if (
+        item.type === "exemplar" &&
+        !this.talking.has(socket) &&
+        this.isSuppressed(item.payload.fingerprint)
+      ) {
+        // An SDK that never said hello (protocol 1) was not told the backend has enough examples
+        // of this error, so the Agent drops them for it. Its count still arrives in the fold.
+        return;
+      }
       if (item.type === "hello") {
         this.talking.add(socket);
         socket.write(
@@ -181,6 +196,15 @@ export class UdsServer {
    * honor (agent-protocol.ts).
    */
   private updateDirectives(directives: Directives): void {
+    // On every answer, even an unchanged one: each naming of a fingerprint starts its window again.
+    const now = Date.now();
+    for (const [fingerprint, until] of this.suppressedUntil) {
+      if (until <= now) this.suppressedUntil.delete(fingerprint);
+    }
+    for (const fingerprint of directives.suppressFingerprints) {
+      this.suppressedUntil.set(fingerprint, now + SUPPRESSION_WINDOW_MS);
+    }
+
     const { retryAfterSeconds: _ignored, ...forSdks } = directives;
     const line = encodeControlLine({ type: "directives", payload: forSdks });
     if (line === this.directivesLine) return;
@@ -188,6 +212,10 @@ export class UdsServer {
     for (const socket of this.talking) {
       if (socket.writable) socket.write(line);
     }
+  }
+
+  private isSuppressed(fingerprint: string): boolean {
+    return (this.suppressedUntil.get(fingerprint) ?? 0) > Date.now();
   }
 
   private ingestItems(items: EnvelopeItem[]): void {
