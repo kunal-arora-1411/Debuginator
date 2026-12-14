@@ -277,7 +277,7 @@ describe("UdsServer — one kept connection per SDK (protocol 2)", () => {
   });
 });
 
-describe("UdsServer — suppression for SDKs that never say hello", () => {
+describe("UdsServer — suppressed fingerprints", () => {
   const SUPPRESSED = "fp_0123456789abcdef";
   const line = (item: object) => `${JSON.stringify(item)}\n`;
   const fold = (fingerprint: string, eventIds: string[]) =>
@@ -355,6 +355,33 @@ describe("UdsServer — suppression for SDKs that never say hello", () => {
     expect(forwarded()).toEqual([
       { folds: [SUPPRESSED, "fp_other"], examples: ["ev_s1", "ev_o1"] },
     ]);
+    socket.destroy();
+  });
+
+  it("tells SDKs that said hello again before their suppression runs out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const socket = connect(server.socketPath);
+    socket.setEncoding("utf8");
+    let received = "";
+    socket.on("data", (chunk: string) => (received += chunk));
+    await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+    socket.write(line({ type: "hello", payload: { protocol: 2 } }));
+    const directivesLines = () => received.split("\n").filter((l) => l.includes('"directives"'));
+    const answer = async () => {
+      socket.write(fold("fp_other", []));
+      await new Promise((r) => setTimeout(r, 50));
+      await server.flush();
+      await new Promise((r) => setTimeout(r, 50));
+    };
+
+    await answer();
+    expect(directivesLines()).toHaveLength(1); // with the hello: the backend has answered once
+    await answer();
+    expect(directivesLines()).toHaveLength(1); // unchanged, and the SDK's window is still long
+
+    vi.setSystemTime(Date.now() + SUPPRESSION_WINDOW_MS / 2);
+    await answer();
+    expect(directivesLines()).toHaveLength(2); // halfway: told again
     socket.destroy();
   });
 
