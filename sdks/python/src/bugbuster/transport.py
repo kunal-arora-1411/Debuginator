@@ -105,7 +105,10 @@ class AgentTransport:
     def _kept_connection(self) -> socket.socket | None:
         """The connection to a current Agent, opened if need be; None for an older Agent."""
         if self._connection is not None:
-            self._read_what_is_waiting(self._connection)
+            try:
+                self._read_what_is_waiting(self._connection)
+            except OSError:
+                self._drop()  # reset, as when the Agent crashes: nothing of this batch was written
         if self._connection is None:  # none yet, or the Agent has closed it, as on a restart
             self._connection = self._open()
         return self._connection
@@ -172,13 +175,13 @@ class AgentTransport:
     def close(self, timeout: float) -> None:
         """Ends the kept connection, and waits until the Agent has read everything on it: it
         closes its side only once it has. Sending carries on regardless; this only waits."""
+        deadline = time.monotonic() + timeout  # waiting for a batch still being sent counts too
         if not self._lock.acquire(timeout=max(timeout, 0)):
             return
         try:
             connection, self._connection = self._connection, None
             if connection is None:
                 return
-            deadline = time.monotonic() + timeout
             with contextlib.suppress(OSError):
                 connection.shutdown(socket.SHUT_WR)
                 while (left := deadline - time.monotonic()) > 0:

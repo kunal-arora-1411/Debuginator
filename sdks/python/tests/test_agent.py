@@ -8,6 +8,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -86,6 +87,72 @@ def test_reconnects_when_the_agent_restarts(tmp_path: Path):
         agent.wait_for(lambda: len(agent.items("test")) == 2)
     assert len(agent.connections) == 2
     assert [connection[0]["type"] for connection in agent.connections] == ["hello", "hello"]
+
+
+def test_reconnects_when_the_agent_resets_the_connection(tmp_path: Path):
+    path = str(tmp_path / "agent.sock")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(path)
+        server.listen()
+        reset = threading.Event()
+        second: list[bytes] = []
+
+        def crash_then_serve() -> None:
+            first, _ = server.accept()
+            first.recv(100)  # the hello
+            first.sendall(transport_module.HELLO)
+            time.sleep(0.2)  # the first batch arrives, and is never read
+            first.close()  # with data unread, which resets the SDK's side
+            reset.set()
+            connection, _ = server.accept()
+            with connection:
+                connection.recv(100)
+                connection.sendall(transport_module.HELLO)
+                while chunk := connection.recv(65536):
+                    second.append(chunk)
+
+        thread = threading.Thread(target=crash_then_serve, daemon=True)
+        thread.start()
+        sender = AgentTransport(path)
+        sender.send(batch(0), NOT_EXITING)
+        assert reset.wait(5)
+        sender.send(batch(1), NOT_EXITING)  # before, this failed with the reset
+        sender.close(2)
+        thread.join(5)
+    assert b"".join(second) == batch(1)
+
+
+def test_close_keeps_to_its_time_limit(tmp_path: Path):
+    """Waiting for a batch that is still being sent comes out of the same time limit."""
+    path = str(tmp_path / "agent.sock")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(path)
+        server.listen()
+
+        def never_closes() -> None:
+            connection, _ = server.accept()
+            connection.recv(100)
+            connection.sendall(transport_module.HELLO)
+            time.sleep(3)  # reads nothing more, and never closes its side
+            connection.close()
+
+        thread = threading.Thread(target=never_closes, daemon=True)
+        thread.start()
+        sender = AgentTransport(path)
+        sender.send(batch(0), NOT_EXITING)
+        held = threading.Event()
+
+        def sending() -> None:  # a batch that takes 0.4 seconds to send
+            with sender._lock:
+                held.set()
+                time.sleep(0.4)
+
+        threading.Thread(target=sending, daemon=True).start()
+        assert held.wait(5)
+        started = time.monotonic()
+        sender.close(0.6)
+        assert time.monotonic() - started < 0.85  # was 0.4 + 0.6
+        thread.join(5)
 
 
 def test_a_stopped_agent(tmp_path: Path):
