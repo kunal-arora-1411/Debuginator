@@ -31,6 +31,14 @@ PARTS: dict[str, tuple[int, float, int, list[str]]] = {
     "many-kinds": (50_000, 10_000, 0, ["bugbuster", "sentry", "sentry-lean", "otel"]),
 }
 WEB_SDKS = ["bugbuster", "sentry", "sentry-lean", "otel"]
+# Printed under the web table: the healthy page measures per-request work, not error reporting.
+WEB_NOTE = (
+    "The healthy-request columns measure the work each SDK does on every request, not error "
+    "reporting. Sentry's FastAPI integration wraps every request, and OpenTelemetry's FastAPI "
+    "instrumentation records a span for each one. BugBuster does not look at requests yet, "
+    "which is why it matches the baseline; that will change once it links errors to requests."
+)
+
 # Pages of web.py, and how many requests a second to measure their speed at.
 WEB_PAGES, WEB_RATE, WEB_SECONDS = {"boom": "/boom/0", "ok": "/ok"}, 50, 10
 SECONDS_TO_SEND = 8
@@ -227,7 +235,7 @@ def report(results: dict[str, dict[str, list[Run]]], runs: int) -> str:
         if part == "web":
             out += ["", "## web: a FastAPI app, with one uvicorn worker", ""]
             out += [f"p50 and p99 at {WEB_RATE} requests a second. Backend 50 ms away."]
-            out += ["", web_table(result)]
+            out += ["", web_table(result), "", WEB_NOTE]
             continue
         events, rate, delay, _ = PARTS[part]
         out += ["", f"## {part}: {events:,} errors, aiming for {rate:,.0f} a second"]

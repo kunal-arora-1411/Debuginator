@@ -48,3 +48,5 @@ p50 and p99 at 50 requests a second. Backend 50 ms away.
 | Sentry | 9.53 ms | 19.07 ms | 101 | 33% | 1.03 ms | 1.77 ms | 3,208 |
 | Sentry, without local variables and source lines | 3.15 ms | 4.23 ms | 392 | 12% | 1.13 ms | 2.07 ms | 3,179 |
 | OpenTelemetry | 2.67 ms | 4.23 ms | 483 | 100% | 1.09 ms | 1.98 ms | 2,464 |
+
+The healthy-request columns measure the work each SDK does on every request, not error reporting. Sentry's FastAPI integration wraps every request, and OpenTelemetry's FastAPI instrumentation records a span for each one. BugBuster does not look at requests yet, which is why it matches the baseline; that will change once it links errors to requests.
