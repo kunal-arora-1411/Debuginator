@@ -346,6 +346,23 @@
   .fields td:last-child { overflow-wrap: anywhere; white-space: pre-wrap; }
   .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+  /* ---- routes: grouped request logs ---- */
+  tr.route { cursor: pointer; }
+  tr.route:hover td { background: color-mix(in srgb, var(--raised) 70%, transparent); }
+  tr.route.selected td { background: var(--active); }
+  td.num { white-space: nowrap; }
+  .route-name { display: block; max-width: 100%; height: auto; padding: 0; border: none; background: none; text-align: left; font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .route-name:hover { background: none; }
+  .route-name .verb { color: var(--muted); margin-right: 8px; }
+  .neg { color: var(--negative); }
+  .spark-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+  .spark { display: grid; gap: 6px; min-width: 0; }
+  .spark .head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-small); color: var(--muted); }
+  .spark .head .read { color: var(--text); font-variant-numeric: tabular-nums; }
+  .spark svg { display: block; width: 100%; height: 48px; overflow: visible; touch-action: none; }
+  .spark .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .route-note { color: var(--muted); font-size: var(--fs-small); max-width: 72ch; }
+
   /* ---- connection (first run in the sheet; afterwards in a dialog) ---- */
   .connect { display: grid; gap: 16px; max-width: 440px; }
   .field { display: grid; gap: 6px; }
@@ -426,6 +443,8 @@
     .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .figures > div:nth-child(3) { border-left: none; }
     .figures > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
+    .col-p50, .col-p99 { display: none; }
+    .spark-grid { grid-template-columns: minmax(0, 1fr); }
     .log-head { display: none; }
     .log-row { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 4px; padding: 10px 4px; }
     .log-msg { grid-column: 1 / -1; }
@@ -441,7 +460,8 @@
   <symbol id="mark" viewBox="0 0 20 20"><path d="M3 4.5h14M5.5 8.5h9M8 12.5h4M9.5 16.5h1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-issues" viewBox="0 0 16 16"><path d="M8 1.75 14.5 13.5h-13L8 1.75Z M8 6v3.5 M8 11.4v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-logs" viewBox="0 0 16 16"><path d="M2.5 3.5h11M2.5 6.5h11M2.5 9.5h7M2.5 12.5h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 16 16"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6M10 3v3M6 10v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-routes" viewBox="0 0 16 16"><path d="M2.5 3.5h3.5l4 9h3.5M2.5 12.5h3.5l1.6-3.6M10 3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-settings"viewBox="0 0 16 16"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6M10 3v3M6 10v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
 </svg>
 
 <div class="app">
@@ -461,6 +481,7 @@
     <nav class="nav" aria-label="Views">
       <a href="#issues" id="tab-issues" data-view="issues" aria-current="page"><svg width="16" height="16" aria-hidden="true"><use href="#i-issues"/></svg>Issues</a>
       <a href="#logs" id="tab-logs" data-view="logs"><svg width="16" height="16" aria-hidden="true"><use href="#i-logs"/></svg>Logs</a>
+      <a href="#routes" id="tab-routes" data-view="routes"><svg width="16" height="16" aria-hidden="true"><use href="#i-routes"/></svg>Routes</a>
     </nav>
     <div class="side-foot">
       <div class="label" id="themeLabel">Theme</div>
@@ -477,6 +498,7 @@
     <nav class="seg" aria-label="Views">
       <a href="#issues" data-view="issues" aria-current="page">Issues</a>
       <a href="#logs" data-view="logs">Logs</a>
+      <a href="#routes" data-view="routes">Routes</a>
     </nav>
     <button class="icon-btn" id="phoneSettingsBtn" aria-label="Settings"><svg width="18" height="18" aria-hidden="true"><use href="#i-settings"/></svg></button>
   </header>
@@ -574,6 +596,47 @@
         <div class="empty" id="logsEmpty" hidden></div>
       </div>
       <div class="more"><button id="logsMoreBtn" hidden>Load older lines</button></div>
+    </section>
+
+    <section id="view-routes" aria-labelledby="routesTitle" hidden>
+      <div class="titlerow">
+        <div>
+          <h1 id="routesTitle">Routes</h1>
+          <p class="sub" id="routesSummary">Requests per route, most requested first.</p>
+        </div>
+        <div class="actions">
+          <span class="fresh" id="routesFresh"></span>
+          <button id="routesRefreshBtn">Refresh</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <select id="routeRange" aria-label="Time range">
+          <option value="15">Last 15 minutes</option>
+          <option value="60" selected>Last hour</option>
+          <option value="360">Last 6 hours</option>
+          <option value="1440">Last 24 hours</option>
+          <option value="10080">Last 7 days</option>
+          <option value="0">All retained</option>
+        </select>
+        <select id="routeService" aria-label="Service"><option value="">All services</option></select>
+        <select id="routeEnv" aria-label="Environment"><option value="">All environments</option></select>
+      </div>
+      <div class="status" id="routesStatus" role="status" aria-live="polite"></div>
+      <table id="routesTable" hidden>
+        <thead>
+          <tr>
+            <th data-key="route" style="width:40%"><button class="sort">Route<span class="sort-glyph"></span></button></th>
+            <th data-key="requests" class="num"><button class="sort">Requests<span class="sort-glyph"></span></button></th>
+            <th data-key="errorRate" class="num"><button class="sort">5xx<span class="sort-glyph"></span></button></th>
+            <th data-key="p50" class="num col-p50"><button class="sort">p50<span class="sort-glyph"></span></button></th>
+            <th data-key="p95" class="num"><button class="sort">p95<span class="sort-glyph"></span></button></th>
+            <th data-key="p99" class="num col-p99"><button class="sort">p99<span class="sort-glyph"></span></button></th>
+            <th data-key="max" class="num"><button class="sort">Max<span class="sort-glyph"></span></button></th>
+          </tr>
+        </thead>
+        <tbody id="routesBody"></tbody>
+      </table>
+      <div class="empty" id="routesEmpty" hidden></div>
     </section>
   </main>
 </div>
@@ -1646,6 +1709,8 @@
   const TAIL_PAGE_LIMIT = 500;
   const TAIL_MAX_PAGES = Math.ceil(MAX_LINES / TAIL_PAGE_LIMIT); // more than that would be trimmed anyway
 
+  const VIEWS = ["issues", "logs", "routes"];
+  const viewFromHash = () => (location.hash === "#logs" ? "logs" : location.hash === "#routes" ? "routes" : "issues");
   let currentView = "issues";
   let logs = [];                 // newest first
   let seenLogIds = new Set();
@@ -1659,6 +1724,7 @@
   const selectedLevels = new Set(LEVELS);
   let traceFilter = "";
   let facetsLoadedFor = "";
+  let logFacetValues = { services: [], environments: [] };  // from /logs/facets, shared with Routes
   let issuesRequested = false;   // has the Issues view fetched yet (it loads lazily when first shown)
 
   function setView(view, opts) {
@@ -1666,7 +1732,7 @@
     const firstRun = !hasKey();
     if (firstRun && !$("firstRun")) $("main").prepend($("firstRunTpl").content.cloneNode(true));
     if (!firstRun && $("firstRun")) { placeConnectionForm(); $("firstRun").remove(); }
-    for (const v of ["issues", "logs"]) $("view-" + v).hidden = firstRun || v !== view;
+    for (const v of VIEWS) $("view-" + v).hidden = firstRun || v !== view;
     document.querySelectorAll("a[data-view]").forEach((a) => {
       if (a.dataset.view === view) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -1676,6 +1742,9 @@
     if (firstRun) { placeConnectionForm(); return; }
     if (view === "logs") {
       if (logs.length === 0) { loadFacets(); loadLogs(false); }
+    } else if (view === "routes") {
+      stopTail();
+      if (!routesRequested) { routesRequested = true; loadFacets(); loadRoutes(); }
     } else {
       stopTail();
       // Opening the page straight at #logs never loaded issues; do it the first time they're shown.
@@ -1719,6 +1788,11 @@
     logs = []; seenLogIds = new Set(); logsNextCursor = undefined; openLogId = null; logsTrimmed = false; tailGap = false;
     $("logsList").textContent = ""; $("logsEmpty").hidden = true; $("logsMoreBtn").hidden = true;
     setLogsStatus("Every line your services wrote, newest first.");
+
+    logFacetValues = { services: [], environments: [] };
+    routesRequested = false; routes = []; closeRouteDetail(false);
+    routeFacets.services.clear(); routeFacets.environments.clear();
+    $("routeService").value = ""; $("routeEnv").value = "";
 
     renderAppChrome();
     setView(currentView, { keepHash: true });
@@ -1831,8 +1905,12 @@
     if (!key || facetsLoadedFor === url + key) return;
     try {
       const f = await api("/logs/facets");
-      fillSelect($("logService"), "All services", f.services || []);
-      fillSelect($("logEnv"), "All environments", f.environments || []);
+      logFacetValues = { services: f.services || [], environments: f.environments || [] };
+      // A value already chosen stays, even if it is not (yet) in the facets: the Routes view may
+      // have just set it, and the lines on screen are already filtered by it.
+      fillSelect($("logService"), "All services", withCurrent(logFacetValues.services, $("logService").value));
+      fillSelect($("logEnv"), "All environments", withCurrent(logFacetValues.environments, $("logEnv").value));
+      fillRouteFacets();
       facetsLoadedFor = url + key;
     } catch (_) { /* filters simply stay at "All" */ }
   }
@@ -2040,6 +2118,413 @@
     reloadLogs();
   }));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && tailTimer) tailTick(); });
+
+  /* =============================================================================================
+     Routes: grouped request logs (GET /routes). The SDK sends, per route and per few seconds, a
+     count, the status codes and a latency histogram; the backend adds them up over the range.
+     Percentiles are read from those histograms, so they are close (within about 9%), not exact.
+     ============================================================================================= */
+  const ROUTES_LIMIT = 500;
+  let routes = [];
+  let routesRequested = false;   // has the Routes view fetched yet (it loads when first shown)
+  let routesReqSeq = 0;          // discards a slow response that a newer filter change has overtaken
+  let routesTruncated = false;
+  let routeSortKey = "requests";
+  let routeSortDir = "desc";
+  let selectedRouteKey = null;
+  let routeDetailRow = null;     // the open route's detail, kept across re-renders (sorting)
+  const routeFacets = { services: new Set(), environments: new Set() }; // seen in /routes answers
+
+  const routeKey = (r) => JSON.stringify([r.service, r.environment, r.method, r.route]);
+  const withCurrent = (values, current) => (current && !values.includes(current) ? values.concat([current]).sort() : values);
+
+  /** Milliseconds as people read them: "0.42 ms", "8.4 ms", "212 ms", "1.24 s". */
+  function fmtMs(ms) {
+    if (typeof ms !== "number") return "—";
+    if (ms < 1) return ms.toFixed(2) + " ms";
+    if (ms < 10) return ms.toFixed(1) + " ms";
+    if (ms < 1000) return Math.round(ms) + " ms";
+    return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + " s";
+  }
+  function fmtRate(rate) {
+    if (!rate) return "0%";
+    if (rate < 0.001) return "<0.1%";
+    if (rate < 0.1) return (rate * 100).toFixed(1) + "%";
+    return Math.round(rate * 100) + "%";
+  }
+  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+  /** hh:mm today, with the date in front on any other day. */
+  function shortTime(iso) {
+    const d = new Date(iso);
+    return dayKey.format(d) === dayKey.format(new Date()) ? hm.format(d) : shortDay.format(d) + " " + hm.format(d);
+  }
+
+  // The service and environment choices: what the logs have (the kept request lines are logs too),
+  // plus anything the routes themselves named.
+  function fillRouteFacets() {
+    const services = [...new Set([...logFacetValues.services, ...routeFacets.services])].sort();
+    const envs = [...new Set([...logFacetValues.environments, ...routeFacets.environments])].sort();
+    fillSelect($("routeService"), "All services", withCurrent(services, $("routeService").value));
+    fillSelect($("routeEnv"), "All environments", withCurrent(envs, $("routeEnv").value));
+  }
+
+  /** The range and filters every routes request carries, so the table and its sparklines agree. */
+  function routeParams(extra) {
+    const p = new URLSearchParams();
+    const minutes = Number($("routeRange").value);
+    if (minutes > 0) p.set("from", new Date(Date.now() - minutes * 60000).toISOString());
+    if ($("routeService").value) p.set("service", $("routeService").value);
+    if ($("routeEnv").value) p.set("environment", $("routeEnv").value);
+    for (const [k, v] of Object.entries(extra || {})) if (v !== undefined && v !== "") p.set(k, v);
+    return p;
+  }
+
+  function setRoutesStatus(text, isError, retry) {
+    const s = $("routesStatus");
+    s.textContent = text;
+    s.className = "status" + (isError ? " err" : "");
+    if (retry) {
+      const b = el("button", null, "Try again");
+      b.addEventListener("click", retry);
+      s.appendChild(b);
+    }
+  }
+
+  async function loadRoutes() {
+    const seq = ++routesReqSeq;
+    saveConnection();
+    setRoutesStatus("Loading routes…");
+    try {
+      const data = await api("/routes?" + routeParams({ limit: ROUTES_LIMIT }).toString());
+      if (seq !== routesReqSeq) return;
+      routes = data.routes || [];
+      routesTruncated = !!data.truncated;
+      for (const r of routes) { routeFacets.services.add(r.service); routeFacets.environments.add(r.environment); }
+      fillRouteFacets();
+      closeRouteDetail(false);
+      $("routesFresh").textContent = "Updated " + tf.format(new Date());
+      setRoutesStatus("");
+      renderRoutes();
+    } catch (err) {
+      if (seq !== routesReqSeq) return;
+      routes = [];
+      $("routesTable").hidden = true;
+      $("routesEmpty").hidden = true;
+      $("routesSummary").textContent = "Requests per route, most requested first.";
+      // A backend from before routes existed answers 404 for the whole path.
+      const old = /HTTP 404/.test(err.message);
+      setRoutesStatus(old ? "This backend doesn’t serve routes yet. Update it to see grouped request logs." : err.message, true, old ? undefined : loadRoutes);
+    }
+  }
+
+  function routeSortValue(r, key) {
+    if (key === "route") return (r.route + " " + r.method + " " + r.service + " " + r.environment).toLowerCase();
+    if (key === "requests" || key === "errorRate") return r[key];
+    const v = r.latencyMs ? r.latencyMs[key] : null;
+    return typeof v === "number" ? v : -1;
+  }
+
+  function renderRoutes() {
+    const sorted = routes.slice().sort((a, b) => {
+      const av = routeSortValue(a, routeSortKey), bv = routeSortValue(b, routeSortKey);
+      const cmp = typeof av === "string" ? av.localeCompare(bv) : (av > bv) - (av < bv);
+      return routeSortDir === "asc" ? cmp : -cmp;
+    });
+    renderRoutesSummary();
+    document.querySelectorAll("#routesTable th").forEach((th) => {
+      const on = th.dataset.key === routeSortKey;
+      if (on) th.setAttribute("aria-sort", routeSortDir === "asc" ? "ascending" : "descending");
+      else th.removeAttribute("aria-sort");
+      th.querySelector(".sort-glyph").textContent = on ? (routeSortDir === "asc" ? "↑" : "↓") : "";
+    });
+
+    const body = $("routesBody");
+    body.textContent = "";
+    const empty = $("routesEmpty");
+    if (sorted.length === 0) {
+      $("routesTable").hidden = true;
+      empty.hidden = false;
+      empty.textContent = "";
+      if ($("routeService").value || $("routeEnv").value) {
+        empty.appendChild(el("h2", null, "No routes match these filters"));
+        empty.appendChild(el("p", null, "Widen the time range, or show every service and environment."));
+        const all = el("button", null, "Show everything");
+        all.addEventListener("click", () => { $("routeService").value = ""; $("routeEnv").value = ""; loadRoutes(); });
+        empty.appendChild(all);
+      } else {
+        empty.appendChild(el("h2", null, "No grouped request logs in this time range"));
+        const p = el("p");
+        p.append("Routes appear once a service groups its request logs, with ");
+        p.appendChild(el("code", null, "logRequests: { group: true }"));
+        p.append(" in the SDK’s Express integration. Try a longer time range if you expected some.");
+        empty.appendChild(p);
+      }
+      return;
+    }
+    empty.hidden = true;
+    $("routesTable").hidden = false;
+
+    // Name the service and environment under each route only when there is more than one of them.
+    const places = new Set(routes.map((r) => r.service + "\u0000" + r.environment));
+    for (const r of sorted) {
+      const key = routeKey(r);
+      const open = key === selectedRouteKey;
+      const tr = el("tr", "route" + (open ? " selected" : ""));
+      const name = el("td");
+      const btn = el("button", "route-name");
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", String(open));
+      btn.append(el("span", "verb", r.method), el("span", null, r.route));
+      if (r.route === "<unmatched>") btn.title = "Requests no route matched";
+      if (r.route === "<other>") btn.title = "Routes past the SDK’s limit of distinct routes per window";
+      name.appendChild(btn);
+      if (places.size > 1) name.appendChild(el("div", "issue-meta", r.service + " · " + r.environment));
+
+      const reqs = el("td", "num"); reqs.appendChild(el("span", "fig", fmtNum(r.requests)));
+      const errs = el("td", "num" + (r.serverErrors > 0 ? " neg" : ""), fmtRate(r.errorRate));
+      errs.title = plural(r.serverErrors, "request") + " of " + fmtNum(r.requests) + " answered with a 5xx";
+      const lat = r.latencyMs || {};
+      tr.append(
+        name, reqs, errs,
+        el("td", "num col-p50", fmtMs(lat.p50)),
+        el("td", "num", fmtMs(lat.p95)),
+        el("td", "num col-p99", fmtMs(lat.p99)),
+        el("td", "num", fmtMs(lat.max)),
+      );
+      tr.addEventListener("click", () => (open ? closeRouteDetail() : showRouteDetail(r)));
+      body.appendChild(tr);
+      if (open && routeDetailRow) body.appendChild(routeDetailRow);
+    }
+  }
+
+  function renderRoutesSummary() {
+    const s = $("routesSummary");
+    if (routes.length === 0) { s.textContent = "Requests per route, most requested first."; return; }
+    const requests = routes.reduce((sum, r) => sum + r.requests, 0);
+    const errors = routes.reduce((sum, r) => sum + r.serverErrors, 0);
+    s.textContent = plural(routes.length, "route") + ", " + plural(requests, "request") + ", " +
+      fmtRate(requests ? errors / requests : 0) + " answered with a 5xx." +
+      (routesTruncated ? " Showing the " + fmtNum(ROUTES_LIMIT) + " most requested routes." : "") +
+      " Percentiles are read from a histogram, so they are within about 9%.";
+  }
+
+  function closeRouteDetail(rerender = true) {
+    selectedRouteKey = null;
+    routeDetailRow = null;
+    if (rerender) renderRoutes();
+  }
+
+  function showRouteDetail(r) {
+    selectedRouteKey = routeKey(r);
+    const lat = r.latencyMs || {};
+    const detail = el("div", "detail");
+    detail.setAttribute("role", "region");
+    detail.setAttribute("aria-label", r.method + " " + r.route);
+
+    const head = el("div", "detail-head");
+    const top = el("div", "top");
+    top.appendChild(el("h2", "mono", r.method + " " + r.route));
+    const actions = el("div", "actions");
+    const logsBtn = el("button", null, "Open " + r.service + " logs");
+    logsBtn.type = "button";
+    logsBtn.addEventListener("click", (e) => { e.stopPropagation(); openLogsForRoute(r); });
+    const close = el("button", "quiet", "Close");
+    close.type = "button";
+    close.addEventListener("click", (e) => { e.stopPropagation(); closeRouteDetail(); });
+    actions.append(logsBtn, close);
+    top.appendChild(actions);
+    head.append(top, el("div", "msg", r.service + " · " + r.environment));
+    detail.appendChild(head);
+
+    const figures = el("div", "figures");
+    const fig = (k, v, small) => {
+      const c = el("div");
+      c.appendChild(el("div", "k", k));
+      const value = el("div", "v", v);
+      if (small) value.appendChild(el("small", null, " " + small));
+      c.appendChild(value);
+      figures.appendChild(c);
+    };
+    fig("Requests", fmtNum(r.requests));
+    fig("5xx", fmtNum(r.serverErrors), fmtRate(r.errorRate));
+    fig("Average", fmtMs(lat.avg));
+    fig("Max", fmtMs(lat.max));
+    detail.appendChild(figures);
+
+    const latBlock = el("div", "block");
+    const latH = el("h3", null, "Latency");
+    latH.appendChild(el("span", "muted", "within about 9%"));
+    latBlock.appendChild(latH);
+    const pcts = el("div", "pcts");
+    for (const [k, v] of [["p50", lat.p50], ["p95", lat.p95], ["p99", lat.p99]]) {
+      const c = el("div");
+      c.append(el("div", "k", k), el("div", "v", fmtMs(v)));
+      pcts.appendChild(c);
+    }
+    latBlock.appendChild(pcts);
+    detail.appendChild(latBlock);
+
+    const statusBlock = el("div", "block");
+    statusBlock.appendChild(el("h3", null, "Status codes"));
+    const chips = el("div", "chips");
+    const codes = Object.entries(r.statusCounts || {}).sort((a, b) => b[1] - a[1]);
+    for (const [code, n] of codes) {
+      const kind = code[0] === "5" ? "negative" : code[0] === "4" ? "warning" : "neutral";
+      chips.appendChild(el("span", "pill " + kind, code + " × " + fmtNum(n)));
+    }
+    if (codes.length === 0) chips.appendChild(el("span", "muted", "None recorded."));
+    statusBlock.appendChild(chips);
+    detail.appendChild(statusBlock);
+
+    const timeBlock = el("div", "block");
+    const timeH = el("h3", null, "Over time");
+    const stepNote = el("span", "muted", "");
+    timeH.appendChild(stepNote);
+    timeBlock.appendChild(timeH);
+    const sparks = el("div", "spark-grid");
+    sparks.appendChild(el("p", "muted", "Loading…"));
+    timeBlock.appendChild(sparks);
+    detail.appendChild(timeBlock);
+
+    const logsBlock = el("div", "block");
+    logsBlock.appendChild(el("h3", null, "Request lines"));
+    logsBlock.appendChild(el("p", "route-note",
+      "Failed, slow and a few example requests of this route keep their full log line, with route and kept (why it was kept) in its fields. " +
+      "The Logs view can’t filter by route yet, so “Open " + r.service + " logs” shows all of " + r.service + "’s lines in " + r.environment + " over this time range."));
+    detail.appendChild(logsBlock);
+
+    const tr = el("tr", "detail-row");
+    const td = el("td");
+    td.colSpan = 7;
+    td.appendChild(detail);
+    tr.appendChild(td);
+    routeDetailRow = tr;
+    renderRoutes();
+    loadRouteSeries(r, sparks, stepNote);
+  }
+
+  async function loadRouteSeries(r, container, stepNote) {
+    const key = routeKey(r);
+    try {
+      const p = routeParams({ service: r.service, environment: r.environment, method: r.method, route: r.route, to: new Date().toISOString() });
+      const data = await api("/routes/series?" + p.toString());
+      if (selectedRouteKey !== key) return;   // closed, or another route opened meanwhile
+      container.textContent = "";
+      const points = data.points || [];
+      if (points.length === 0) { container.appendChild(el("p", "muted", "No requests in this time range.")); return; }
+      const step = data.stepSeconds / 60;
+      stepNote.textContent = step === 1 ? "per minute" : "per " + step + " minutes";
+      container.appendChild(sparkline("Requests", points, (p) => p.requests, (v) => plural(v, "request"), (p) => p.serverErrors > 0));
+      container.appendChild(sparkline("p95 latency", points, (p) => p.p95Ms, fmtMs));
+    } catch (err) {
+      if (selectedRouteKey !== key) return;
+      container.textContent = "";
+      container.appendChild(el("p", "muted", "Couldn’t load the history. " + err.message));
+    }
+  }
+
+  /**
+   * A single-series line over time, with a hover readout. One measure per chart (requests and
+   * latency are different units, so they get one each, never two axes on one). `flagOf` marks
+   * steps with a tick on the baseline (used for steps that had 5xx answers), with a label saying so.
+   */
+  function sparkline(label, points, valueOf, format, flagOf) {
+    const NS = "http://www.w3.org/2000/svg";
+    const make = (tag, attrs, style) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      Object.assign(e.style, style || {});
+      return e;
+    };
+    const wrap = el("div", "spark");
+    const head = el("div", "head");
+    const read = el("span", "read");
+    head.append(el("span", null, label), read);
+
+    const values = points.map(valueOf);
+    const W = Math.max(points.length - 1, 1);
+    const H = 40;
+    const present = values.filter((v) => typeof v === "number");
+    const max = present.length ? Math.max(...present) : 0;
+    const y = (v) => (H - 1 - (max > 0 ? (v / max) * (H - 4) : 0)).toFixed(2);
+    const idle = present.length ? "peak " + format(max) : "no data";
+    read.textContent = idle;
+
+    const svg = make("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img",
+      "aria-label": label + " over the time range, " + idle });
+    svg.appendChild(make("line", { x1: 0, y1: H, x2: W, y2: H, "vector-effect": "non-scaling-stroke" }, { stroke: "var(--border)", strokeWidth: "1px" }));
+    let flagged = 0;
+    if (flagOf) {
+      points.forEach((p, i) => {
+        if (!flagOf(p)) return;
+        flagged++;
+        svg.appendChild(make("line", { x1: i, y1: H, x2: i, y2: H - 8, "vector-effect": "non-scaling-stroke" }, { stroke: "var(--negative)", strokeWidth: "2px" }));
+      });
+    }
+    // A step with no value (no requests, so no latency) breaks the line instead of joining across it.
+    let d = "";
+    let pen = false;
+    values.forEach((v, i) => {
+      if (typeof v !== "number") { pen = false; return; }
+      d += (pen ? "L" : "M") + i + " " + y(v) + " ";
+      pen = true;
+    });
+    if (values.length === 1 && typeof values[0] === "number") d += "L1 " + y(values[0]);
+    svg.appendChild(make("path", { d: d.trim() || "M0 0", fill: "none", "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round", "stroke-linecap": "round" }, { stroke: "var(--accent)", strokeWidth: "2px" }));
+    const cursor = make("line", { x1: 0, y1: 0, x2: 0, y2: H, "vector-effect": "non-scaling-stroke", visibility: "hidden" }, { stroke: "var(--muted)", strokeWidth: "1px" });
+    svg.appendChild(cursor);
+
+    svg.addEventListener("pointermove", (e) => {
+      const box = svg.getBoundingClientRect();
+      const i = Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - box.left) / box.width) * W)));
+      cursor.setAttribute("x1", i); cursor.setAttribute("x2", i);
+      cursor.setAttribute("visibility", "visible");
+      const v = values[i];
+      read.textContent = shortTime(points[i].t) + " · " + (typeof v === "number" ? format(v) : "—") +
+        (flagOf && flagOf(points[i]) ? " · " + plural(points[i].serverErrors, "5xx", "5xx") : "");
+    });
+    svg.addEventListener("pointerleave", () => { cursor.setAttribute("visibility", "hidden"); read.textContent = idle; });
+
+    const axis = el("div", "axis");
+    axis.append(el("span", null, shortTime(points[0].t)), el("span", null, flagged ? "red ticks: steps with 5xx" : ""), el("span", null, shortTime(points[points.length - 1].t)));
+    wrap.append(head, svg, axis);
+    return wrap;
+  }
+
+  // The Logs view filters by service, environment, time, level and message text, but not by a
+  // field, so it cannot show one route's kept lines on their own (GET /logs has no fields filter).
+  // The closest honest jump: the route's service and environment over the same time range.
+  function openLogsForRoute(r) {
+    setTraceFilter("");
+    $("logQ").value = "";
+    for (const [id, value] of [["logService", r.service], ["logEnv", r.environment]]) {
+      const select = $(id);
+      if (![...select.options].some((o) => o.value === value)) {
+        const o = document.createElement("option");
+        o.value = value; o.textContent = value;
+        select.appendChild(o);
+      }
+      select.value = value;
+    }
+    $("logRange").value = $("routeRange").value;
+    setView("logs", { keepHash: false });
+    loadFacets();
+    loadLogs(false);
+    $("main").focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }
+
+  for (const id of ["routeRange", "routeService", "routeEnv"]) $(id).addEventListener("change", loadRoutes);
+  $("routesRefreshBtn").addEventListener("click", loadRoutes);
+  document.querySelectorAll("#routesTable th button.sort").forEach((b) => {
+    b.addEventListener("click", () => {
+      const key = b.closest("th").dataset.key;
+      if (routeSortKey === key) routeSortDir = routeSortDir === "asc" ? "desc" : "asc";
+      else { routeSortKey = key; routeSortDir = key === "route" ? "asc" : "desc"; }
+      renderRoutes();
+    });
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && currentView === "routes" && selectedRouteKey && !$("connDialog").open) closeRouteDetail(); });
 
   /* ---------- connection form: in the sheet on first run, in a dialog afterwards ---------- */
 
@@ -2264,7 +2749,7 @@
   $("connDialog").addEventListener("close", () => { renaming = null; placeConnectionForm(); });
 
   window.addEventListener("hashchange", () => {
-    const v = location.hash === "#logs" ? "logs" : "issues";
+    const v = viewFromHash();
     const fp = issueFromHash();
     if (fp) {
       // Opened now if issues are loaded, otherwise once they are.
@@ -2276,8 +2761,8 @@
     if (v !== currentView) setView(v, { keepHash: true });
   });
 
-  // Startup: honor #logs / #issues (and #issues/<fingerprint>) so a view is linkable, then load
-  // whichever is showing.
+  // Startup: honor #logs / #routes / #issues (and #issues/<fingerprint>) so a view is linkable,
+  // then load whichever is showing.
   (function init() {
     // This tab's app if it had one (a reload), else the app opened most recently in any tab.
     const saved = tabStore.get(ACTIVE_KEY);
@@ -2285,7 +2770,7 @@
     if (start) setActive(start);
     $("backendUrl").value = conn().url || store.get(LAST_URL_KEY) || "http://localhost:8080";
     renderAppChrome();
-    setView(location.hash === "#logs" ? "logs" : "issues", { keepHash: true });
+    setView(viewFromHash(), { keepHash: true });
     if (activeApp()) refreshIdentity(activeApp());
   })();
 </script>

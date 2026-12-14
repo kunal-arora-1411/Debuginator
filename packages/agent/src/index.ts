@@ -9,6 +9,7 @@ export { AgentHttpClient, AgentHttpClientError } from "./http-client.js";
 export { DiskSpool } from "./spool.js";
 export { UdsServer } from "./uds-server.js";
 export { mergeFoldDeltas } from "./merge-fold-deltas.js";
+export { mergeRouteDeltas } from "./merge-route-deltas.js";
 export {
   buildOutgoingEnvelope,
   mergeDropCounters,
@@ -57,7 +58,10 @@ if (process.argv[1]?.endsWith("index.js")) {
       console.log(
         `bugbuster-agent listening on ${process.env.BUGBUSTER_AGENT_SOCKET ?? "(default socket path)"}`,
       );
-      process.on("SIGTERM", () => void server.stop().then(() => process.exit(0)));
+      // Send what the Agent holds before exiting (bounded by stopTimeoutMs), on either signal.
+      const shutdown = () => void server.stop().finally(() => process.exit(0));
+      process.once("SIGTERM", shutdown);
+      process.once("SIGINT", shutdown);
     })
     .catch((err: unknown) => {
       console.error(err);

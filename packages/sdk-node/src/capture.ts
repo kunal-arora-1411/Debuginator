@@ -40,6 +40,12 @@ export interface CaptureEngineDeps {
   minLogLevel?: LogLevel;
   sampler: Sampler;
   counters: DropCountersHandle;
+  /**
+   * Called after anything is accepted into a ring, so the SDK can schedule processing it soon (an
+   * error folded, a log line encoded) instead of holding it until the next flush. Must be cheap: it
+   * runs on the hot path, once per capture.
+   */
+  onCapture?: () => void;
 }
 
 // A module-level flag, not per-instance: recursion can happen across any two CaptureEngine calls
@@ -117,6 +123,8 @@ export function createCaptureEngine(deps: CaptureEngineDeps): CaptureEngine {
       if (!accepted) {
         // Rule 2/3: never block, never grow past the byte cap — drop and count instead.
         deps.counters.droppedBufferFull++;
+      } else {
+        deps.onCapture?.();
       }
       deps.counters.bufferHighWaterBytes = Math.max(
         deps.counters.bufferHighWaterBytes,

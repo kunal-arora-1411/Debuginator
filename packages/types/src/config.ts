@@ -14,6 +14,7 @@ export const DEFAULT_LOG_ARCHIVE_GRACE_DAYS = 2;
 export const DEFAULT_MAX_LIVE_FINGERPRINTS = 10_000; // per process, per window
 export const DEFAULT_FLUSH_MAX_BATCH_BYTES = 512 * 1024; // ~512 KB
 export const DEFAULT_FLUSH_MAX_DELAY_MS = 5_000; // ~5s
+export const DEFAULT_LOG_FLUSH_DELAY_MS = 1_000; // log lines wait at most ~1s (or until a batch fills)
 export const DEFAULT_SHUTDOWN_FLUSH_TIMEOUT_MS = 2_000; // <=2s, never delay a deploy
 export const DEFAULT_CONNECT_TIMEOUT_MS = 2_000;
 export const DEFAULT_TOTAL_TIMEOUT_MS = 10_000;
@@ -36,11 +37,23 @@ export const SdkConfigSchema = z.object({
   agentSocketPath: z.string().min(1).default("/var/run/bugbuster/agent.sock"),
   backendUrl: z.string().url().optional(), // required only when falling back to HttpTransport
   ringBufferBytes: z.number().int().positive().default(DEFAULT_RING_BUFFER_BYTES),
-  /** Byte cap of the log ring buffer — separate from `ringBufferBytes` on purpose (see below). */
+  /**
+   * Byte cap for log lines waiting to be sent — separate from `ringBufferBytes` on purpose, so a
+   * log flood can never evict an exception. Lines are encoded within milliseconds of being written
+   * and sent when a batch fills or `logFlushDelayMs` passes, so this only fills when lines arrive
+   * faster than they can be sent (a slow or unreachable backend). Past it, lines are dropped and
+   * counted.
+   */
   logBufferBytes: z.number().int().positive().default(DEFAULT_LOG_BUFFER_BYTES),
   maxLiveFingerprints: z.number().int().positive().default(DEFAULT_MAX_LIVE_FINGERPRINTS),
   flushMaxBatchBytes: z.number().int().positive().default(DEFAULT_FLUSH_MAX_BATCH_BYTES),
   flushMaxDelayMs: z.number().int().positive().default(DEFAULT_FLUSH_MAX_DELAY_MS),
+  /**
+   * The longest a log line waits before it is sent. Lines also go as soon as a batch reaches
+   * `flushMaxBatchBytes`, so a busy service sends full batches well before this; a quiet one sends
+   * what it has after this long. Errors keep `flushMaxDelayMs`: they are folded, not sent per line.
+   */
+  logFlushDelayMs: z.number().int().positive().default(DEFAULT_LOG_FLUSH_DELAY_MS),
   shutdownFlushTimeoutMs: z.number().int().positive().default(DEFAULT_SHUTDOWN_FLUSH_TIMEOUT_MS),
   /**
    * Lowest severity the SDK will record as a log line. Anything below it is discarded at the very

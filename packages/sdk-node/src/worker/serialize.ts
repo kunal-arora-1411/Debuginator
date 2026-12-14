@@ -7,6 +7,7 @@ import type {
   LogEntry,
   LogLevel,
   Priority,
+  RouteDelta,
 } from "@bugbusterhq/types";
 import { encodeEnvelope, NEVER_SHED_PRIORITIES, splitIntoBatches } from "@bugbusterhq/types";
 
@@ -55,6 +56,8 @@ export function buildEnvelope(input: {
   isSuppressed?: (fingerprint: string) => boolean;
   /** Raw log lines for this envelope — never folded; one `log` item each. */
   logs?: readonly LogEntry[];
+  /** Request logs grouped per route this window (`logRequests: { group: true }`). */
+  routes?: readonly RouteDelta[];
 }): Envelope {
   const items: EnvelopeItem[] = [];
   const suppressed = input.isSuppressed ?? (() => false);
@@ -80,6 +83,11 @@ export function buildEnvelope(input: {
 
   for (const log of input.logs ?? []) {
     items.push({ type: "log", priority: priorityForLog(log.level), payload: log });
+  }
+
+  // Aggregate counts, like a fold that is not new: sheddable only under real pressure.
+  for (const route of input.routes ?? []) {
+    items.push({ type: "route", priority: 3, payload: route });
   }
 
   if (input.meta) items.push({ type: "meta", priority: 3, payload: input.meta });

@@ -237,9 +237,63 @@ id, so one request's lines from several services share it.
 volumes this project targets; if you reach the point where log ingest rather than error ingest
 dominates the database, that is the signal (`ingest-pipeline.md` §10) to give logs their own store.
 
+## `routes` collection
+
+Grouped request logs (`packages/types/src/route.ts`): one document per **(service name,
+environment, method, route, UTC minute)**. The SDK sends a `RouteDelta` per route per ~5 s window;
+every delta whose window starts in the same minute is added into the same document.
+
+```text
+routes:
+  service       { name, environment }       <- version is not part of the key: a deploy mid-minute stays one row
+  method        string                      <- capped at 16 chars
+  route         string                      <- the template ("/orders/:id"); capped at 512 chars
+  minute        Date                        <- start of the UTC minute of windowStart (the app's clock); what queries filter on
+  receivedAt    Date, TTL INDEX             <- when WE last added to it (our clock); what retention expires on
+  count         number                      <- $inc
+  statusCounts  { "<code>": number }        <- $inc per code
+  latency:
+    buckets     { "<bucket>": number }      <- $inc per exponential bucket (latencyBucket)
+    sumMs       number                      <- $inc; for the exact average
+    maxMs       number                      <- $max
+```
+
+**Only mergeable ingredients are stored.** Counts and histogram buckets add exactly, so any range
+is answered by adding its minutes, and p50/p95/p99 are computed at query time
+(`latencyPercentileMs`) from the added buckets. A stored percentile could never be combined with
+another one.
+
+**The write.** One unordered `bulkWrite` per ingest request, one upsert per document (deltas for the
+same document in one batch are added together first): `$inc` the counts, `$max` the max, `$set`
+`receivedAt`. Two concurrent first writes of a minute are settled by the unique index; the loser's
+operations are run once more as plain updates, so no request is lost.
+
+**Retries.** A route delta is an increment, like a fold, and carries no id, so it cannot be made
+idempotent by itself (a content hash would not do: two hosts' health checks in the same window send
+identical deltas, and dropping one would undercount). The processor orders it instead: log lines
+(idempotent) first, then routes, then folds. A failed route write fails the request before any fold
+counts, and the retry counts everything once. What remains: if a fold fails after the routes were
+written, or the bulk write half-lands, the retry adds those route counts twice — a slightly high
+request count for one minute, never a double-counted error.
+
+**Indexes:**
+
+| Index | Serves |
+|---|---|
+| `(service.name, service.environment, method, route, minute)` (unique) | The ingest upsert, race-free; and `GET /routes/series` for one route. |
+| `minute -1` | `GET /routes` over a time range. |
+| `(service.name, minute -1)` | The same, for one service. |
+| `(service.environment, minute -1)` | The same, for one environment. |
+| `receivedAt` TTL (`receivedAt_ttl`) | Retention: the org's log retention, applied and changed together with the `logs` TTL. |
+
+**Size.** At most one document per route per minute per service and environment, whatever the
+traffic: a service with 50 routes busy all day stores 72,000 small documents, where per-request
+logging would store one line per request.
+
 ## What's deliberately NOT here yet
 
 Per `ingest-pipeline.md` §10's growth triggers: no durable log (writes go directly from the ingest
 edge into these collections, no queue in between), no probabilistic sketches (the fields above are
-exact, not HyperLogLog/DDSketch), no quota/rate-limit collections. See that section for the
+exact, not HyperLogLog/DDSketch; the one exception is `routes`' fixed exponential latency histogram,
+which is deterministic and adds exactly), no quota/rate-limit collections. See that section for the
 specific measurement that brings each one back.
