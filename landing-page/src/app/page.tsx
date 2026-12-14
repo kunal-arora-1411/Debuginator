@@ -2,6 +2,7 @@
 import { AgentsBoard } from "@/components/AgentsBoard";
 import { AnimatedArt } from "@/components/AnimatedArt";
 import { Art } from "@/components/Art";
+import { ClosingTitle } from "@/components/ClosingTitle";
 import { Cta } from "@/components/Cta";
 import { Install } from "@/components/Install";
 import { LogoRiver } from "@/components/LogoRiver";
@@ -120,7 +121,7 @@ export default function Home() {
         </section>
         <section className="closing" aria-labelledby="closing-title">
           <div className="container">
-            <h2 id="closing-title">Bust some bugs.</h2>
+            <ClosingTitle />
             <div className="closing-actions">
               <Cta href="#install" variant="pink" size="lg">Set it up</Cta>
               <Cta href={links.selfHost} variant="yellow" size="lg">Self-host it</Cta>

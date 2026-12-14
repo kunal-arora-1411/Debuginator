@@ -160,15 +160,56 @@
 .vault h2 { font-size: clamp(3rem,6.2vw,7rem); }
 .vault a + a { margin-left: 1.5rem; font-weight: 600; display: inline-block; }
 .closing { --ink: #000; }
-.closing h2 { font-size: clamp(3.25rem,11vw,13rem); }
+.closing .container { container-type: inline-size; }
+.closing h2 { font-size: 11.5cqi; padding-top: .82em; white-space: nowrap; }
+.closing-edit { position: relative; display: inline-block; }
+.closing-edit s { text-decoration: none; }
+.closing-edit::after {
+  content: "";
+  position: absolute;
+  inset: 49% -5% auto;
+  height: .14em;
+  background: var(--c-pink);
+  rotate: -6deg;
+  clip-path: polygon(0 27%, 5% 12%, 72% 4%, 100% 0, 97% 24%, 100% 36%, 91% 62%, 30% 81%, 3% 100%, 5% 77%, 0 75%);
+}
+.closing-all {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 108%;
+  font-size: .85em;
+  color: var(--c-pink);
+}
+.closing-all span { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-edit="ready"] .closing-edit::after,
+  [data-edit="ready"] .closing-all { visibility: hidden; }
+  [data-edit="draw"] .closing-edit::after {
+    transform-origin: left;
+    animation: cross-out .38s .12s cubic-bezier(.5,0,.15,1) both;
+  }
+  [data-edit="draw"] .closing-all span {
+    animation: write-letter .32s .55s ease-out both;
+  }
+  [data-edit="draw"] .closing-all span:nth-child(2) { animation-delay: .72s; }
+  [data-edit="draw"] .closing-all span:nth-child(3) { animation-delay: .89s; }
+}
+@keyframes cross-out {
+  from { scale: 0 1; }
+  to { scale: 1; }
+}
+@keyframes write-letter {
+  from { clip-path: inset(0 100% 100% 0); }
+  55% { clip-path: inset(0 30% 0 0); }
+  to { clip-path: inset(-5%); }
+}
 .closing-actions { margin-top: 2rem; display: flex; gap: 1.5rem; justify-content: center; flex-wrap: wrap; }
 .footer .footer-main { margin: 0; padding-top: 4rem; }
 .crew-map .agents-board-wrap { width: 100%; }
 @media (width >= 48rem) {
-  .press-layout, .vault-layout, .crew-intro, .closing .container { container-type: inline-size; }
+  .press-layout, .vault-layout, .crew-intro { container-type: inline-size; }
   .press-panel h2, .crew-intro h2 { font-size: 8.45cqi; }
   .vault h2 { font-size: 7.25cqi; }
-  .closing h2 { font-size: 11.5cqi; }
 }
 
 @media (width < 40rem) {
