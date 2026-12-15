@@ -15,7 +15,7 @@ Open `http://localhost:3000`. Run `corepack pnpm lint` and `corepack pnpm build`
 - `src/app/globals.css` — design tokens (colors, fonts) at the top, then one block per section
 - `src/components/` — header, carousel, install tabs, CTA button, image wrapper
 
-## Images are temporary
+## Artwork
 
-`public/images/reference/` holds placeholder artwork downloaded from a reference site. It is
-**not** licensed for BugBuster. Replace those files before deploying — see the README in that folder.
+`public/images/` contains the BugBuster cutouts, dashboard captures and stack icons.
+The display headings use the local Buster Block font in `src/app/fonts/`.

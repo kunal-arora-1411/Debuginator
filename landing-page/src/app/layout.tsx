@@ -14,13 +14,9 @@ const rubik = Rubik({
   display: "swap",
 });
 
-// Display font for the giant headings. TEMPORARY: this is the reference site's
-// proprietary "Wonky Chonk" face, downloaded for local layout work only. It is
-// not licensed for BugBuster — replace the file (or swap to a font you own)
-// before deploying. See public/images/reference/README.md.
-const chonk = localFont({
-  src: "./fonts/WonkyChonk-reference.woff2",
-  variable: "--font-wonky-chonk",
+const busterBlock = localFont({
+  src: "./fonts/BusterBlock.woff2",
+  variable: "--font-buster-block",
   display: "block",
   weight: "400",
   fallback: ["Impact", "Haettenschweiler", "Arial Narrow Bold", "sans-serif"],
@@ -41,7 +37,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${rubik.variable} ${chonk.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${rubik.variable} ${busterBlock.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         {/* Applies the saved/system theme before first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
