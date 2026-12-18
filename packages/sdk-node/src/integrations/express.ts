@@ -1,9 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { format } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { HEADER_CAUSE, type LogLevel } from "@bugbusterhq/types";
+import {
+  DEFAULT_SLOW_REQUEST_MS,
+  HEADER_CAUSE,
+  UNMATCHED_ROUTE,
+  type LogLevel,
+} from "@bugbusterhq/types";
 import type { CaptureEngine } from "../capture.js";
-import { runWithContext } from "../context.js";
+import { getCurrentContext, runWithContext } from "../context.js";
+import { requestLogLine, type RequestRecord } from "../worker/routes.js";
 import { createLogApi, type LogApi, type LogFields } from "../logger.js";
 import {
   instrumentFetch,
@@ -55,6 +61,11 @@ export type IntegrationClient = Pick<CaptureEngine, "captureException" | "captur
      * 5xx responses carry no X-BB-Cause header and nothing else changes.
      */
     fingerprintOf?: (error: Error) => string | undefined;
+    /**
+     * Counts a finished request in its route's totals (a client from `init()` has it). Without
+     * it, `logRequests: { group: true }` falls back to a log line per request.
+     */
+    recordRequest?: (record: RequestRecord) => void;
   };
 
 /** Wraps a client so every manual capture call also marks the current request captured. */
@@ -101,8 +112,14 @@ export interface ExpressIntegrationOptions {
    *
    * Off by default: shipping every request is a decision about volume the host app should make.
    * Pass `{ ignorePaths: ["/healthz"] }` to skip noisy probe endpoints.
+   *
+   * `{ group: true }` groups them instead, the way errors are folded: per route and per few
+   * seconds, a count, the status codes and a latency histogram (p50/p95/p99 on the dashboard), and
+   * full lines only for the requests worth reading — every one that failed (5xx, or reported an
+   * error), every one slower than `slowMs` (default 1000), and each route's first, last and
+   * slowest few. A fraction of the cost of a line per request, for the same picture of traffic.
    */
-  logRequests?: boolean | { ignorePaths?: readonly string[] };
+  logRequests?: boolean | { ignorePaths?: readonly string[]; group?: boolean; slowMs?: number };
   /**
    * On a 5xx answered to another traced service (the request carried a `traceparent`), add an
    * `X-BB-Cause` response header naming the issue this request failed with, so the caller's
@@ -187,12 +204,6 @@ function handledHttpError(status: number, method: string, route: string): Error 
   return error;
 }
 
-function statusToLevel(status: number): LogLevel {
-  if (status >= 500) return "error";
-  if (status >= 400) return "warn";
-  return "info";
-}
-
 export function createExpressIntegration(
   client: IntegrationClient,
   options: ExpressIntegrationOptions = {},
@@ -205,30 +216,55 @@ export function createExpressIntegration(
   const ignorePaths = new Set(
     typeof requestLogOption === "object" ? (requestLogOption.ignorePaths ?? []) : [],
   );
+  const groupRequests =
+    typeof requestLogOption === "object" &&
+    requestLogOption.group === true &&
+    typeof client.recordRequest === "function";
+  const slowMs =
+    typeof requestLogOption === "object" && typeof requestLogOption.slowMs === "number"
+      ? requestLogOption.slowMs
+      : DEFAULT_SLOW_REQUEST_MS;
 
   function logFinishedRequest(
     req: ExpressRequestLike,
     res: ServerResponse,
     startedAt: bigint,
+    state: RequestState,
   ): void {
     const rawUrl = req.originalUrl ?? req.url ?? "";
     const path = rawUrl.split("?")[0] || "/";
     if (ignorePaths.has(path)) return;
 
-    const status = res.statusCode;
-    const method = req.method ?? "?";
-    const durationMs = Math.round(Number(process.hrtime.bigint() - startedAt) / 1e5) / 10;
     const routePath = typeof req.route?.path === "string" ? req.route.path : undefined;
+    const request = {
+      method: req.method ?? "?",
+      route: routePath !== undefined ? `${req.baseUrl ?? ""}${routePath}` : UNMATCHED_ROUTE,
+      path,
+      status: res.statusCode,
+      durationMs: Math.round(Number(process.hrtime.bigint() - startedAt) / 1e5) / 10,
+      requestId: req.requestId,
+    };
 
-    const fields: LogFields = { method, path, status, durationMs };
-    if (routePath !== undefined) fields.route = `${req.baseUrl ?? ""}${routePath}`;
-    if (req.requestId !== undefined) fields.requestId = req.requestId;
+    if (!groupRequests) {
+      const { level, message, fields } = requestLogLine(request);
+      tracked.captureLog(level, message, fields as LogFields);
+      return;
+    }
 
-    tracked.captureLog(
-      statusToLevel(status),
-      `${method} ${path} ${status} ${durationMs}ms`,
-      fields,
-    );
+    // Grouped: every request is counted; only a failed or slow one gets its full line now. The
+    // route's example lines (first, last, slowest) go when the window ends.
+    const failed = request.status >= 500 || state.captured;
+    const slow = request.durationMs >= slowMs;
+    if (failed || slow) {
+      const { level, message, fields } = requestLogLine(request, failed ? "error" : "slow");
+      tracked.captureLog(level, message, fields as LogFields);
+    }
+    client.recordRequest?.({
+      ...request,
+      context: getCurrentContext(),
+      timestampMs: Date.now(),
+      logged: failed || slow,
+    });
   }
 
   function requestHandler(
@@ -295,7 +331,7 @@ export function createExpressIntegration(
       // so the trace context is re-established explicitly for everything emitted from here.
       runWithContext(context, () => {
         if (res.statusCode >= 500) reportUnreported5xx(res.statusCode);
-        if (logRequests) logFinishedRequest(req, res, startedAt);
+        if (logRequests) logFinishedRequest(req, res, startedAt, state);
       });
     });
 

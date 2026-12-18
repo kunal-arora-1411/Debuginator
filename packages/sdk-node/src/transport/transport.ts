@@ -13,6 +13,16 @@ export interface Transport {
    * turns into a counted drop, not an unhandled exception.
    */
   send(payload: Buffer): Promise<Directives | undefined>;
+  /**
+   * Releases a connection the transport keeps open, if any; a later send reopens it. Resolves once
+   * the receiver has read everything sent before it, or after `timeoutMs`, whichever comes first.
+   */
+  close?(timeoutMs?: number): Promise<void> | void;
+  /**
+   * Whether the receiver is known to fill in a log line's `service` from a `service` item at the
+   * start of the batch (CAPABILITY_SERVICE_ITEMS). Until it is, every line carries its own.
+   */
+  fillsInService?(): boolean;
 }
 
 export class TransportError extends Error {

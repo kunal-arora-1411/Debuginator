@@ -56,12 +56,13 @@ and the dashboard can jump from an error's example to every line that request wr
 | Behaviour | Detail |
 |---|---|
 | `minLogLevel` | Default `"info"`. Lower levels are discarded at the very top of the hot path (one integer compare), so `debug` calls are free in production. |
-| Separate buffer | Logs have their own byte-capped ring (`logBufferBytes`, default 4 MB). A burst of `info` lines can never evict an exception. |
+| Separate buffer | Logs have their own byte-capped buffer (`logBufferBytes`, default 4 MB). A burst of `info` lines can never evict an exception. |
+| Sent as they come | Each line is encoded within milliseconds of being written, a few milliseconds of work at a time, and sent as soon as a batch reaches `flushMaxBatchBytes`, or after `logFlushDelayMs` (default 1 s) on a quiet service. Nothing waits for the 5-second flush, so a busy service neither drops lines nor pauses to build them all at once. Lines are dropped (and counted) only if the backend cannot keep up for long enough to fill `logBufferBytes`. |
 | Redaction | Messages get the pattern scrub (emails, bearer tokens, card-like numbers). `fields` are additionally redacted **by key name** (`password`, `token`, `secret`, `authorization`, `apiKey`, `cookie`, ...) at any depth. |
 | Bounded `fields` | Depth 4, 50 keys/object, 50 array items, 1 KB strings, 16 KB total; circular refs, `BigInt`, `Error`, `Date`, `Map`/`Set` and throwing getters are handled and never throw. |
-| Batching | A flush window is split into batches under `flushMaxBatchBytes` so one busy window can't exceed the backend's request limit; the error path always rides the first batch. |
+| Batching | Batches stay under `flushMaxBatchBytes`, so one busy moment can't exceed the backend's request limit. The error path (folds, examples, drop counters) rides the first envelope of each 5-second flush. |
 | Sampling | The backend's per-type `log` sample rate is obeyed independently of errors. |
-| Mutation | `fields` is shallow-copied at call time; nested objects are read at flush time (within ~5 s), so don't mutate them after logging. |
+| Mutation | `fields` is shallow-copied at call time; nested objects are read when the line is encoded, within milliseconds, so don't mutate them right after logging. |
 
 ### Logs from Express
 
@@ -79,6 +80,33 @@ Both are **opt-in** because they decide how much of what your app prints leaves 
 requestId }` — 2xx/3xx at `info`, 4xx `warn`, 5xx `error`; **query strings are never logged**.
 `instrumentConsole({ logs: true })` is in addition to (not instead of) the existing exception capture
 from `console.error` / `console.warn`, and always still calls the original console method.
+
+#### Grouping request logs
+
+A line for every request is the costliest thing the SDK does on a busy service. `group: true`
+groups them instead, the way errors are folded:
+
+```ts
+createExpressIntegration(client, {
+  logRequests: { group: true, slowMs: 1000, ignorePaths: ["/healthz"] },
+});
+```
+
+Per route (the template, `/orders/:id`, never the raw path) and per 5-second window, the SDK sends a
+request count, the status codes and a latency histogram — the dashboard's Routes view shows
+requests, error rate and p50 / p95 / p99 from them. Full lines are still sent for the requests worth
+reading, each marked with why in `fields.kept`:
+
+| `kept` | Which requests |
+|---|---|
+| `error` | Every request that failed: a 5xx, or one that reported an error. |
+| `slow` | Every request that took at least `slowMs` (default 1000 ms). |
+| `slowest`, `first`, `last` | Each route's 3 slowest, first and last other requests of the window. |
+
+Counting a request costs a map lookup and a few increments, against encoding and sending a ~400-byte
+line. Requests no route matched are counted under `<unmatched>`; past 1,000 distinct routes in one
+window, new ones are counted together under `<other>`. Example lines obey `minLogLevel` and
+sampling like any line. Off by default: without `group`, `logRequests` writes a line per request.
 
 ### Already using pino or winston?
 
@@ -147,12 +175,17 @@ used only when no Agent is found, which is correct for two cases:
 1. The documented fallback for browser/mobile/serverless SDKs, where no host-local Agent can run.
 2. A dev/test convenience before an Agent is deployed on a given host.
 
-**Known v1 gap:** the SDK↔Agent protocol is one-way — the SDK writes a batch and the Agent closes
-the connection once received, with no response channel. `UdsTransport.send()` always resolves with
-`directives: undefined`, so an SDK running behind an Agent does not yet obey backend sampling/
-suppression directives the way direct mode does. See `src/transport/uds-transport.ts`'s doc
-comment for what a real fix needs (the Agent pushing directives down, or the SDK pulling them on
-its next connection) — not built speculatively, flagged instead.
+**The connection to the Agent** is kept open (`packages/types/src/agent-protocol.ts`): the SDK says
+hello, and once the Agent answers, every batch is written on the same connection, and the Agent
+passes the backend's sampling and suppression instructions back on it — so an SDK behind an Agent
+obeys them as one in direct mode does. (Not the backend's pause, which is the Agent's to honor.) An
+older Agent never answers the hello; the SDK then writes each batch on a connection of its own, as
+before, and an older SDK works with a current Agent unchanged.
+
+**The service description** (`project`, `release`, `environment`) is sent once per batch, as a
+`service` item before the log lines, once the receiver has said it fills it in: a current Agent
+(after its hello) or a backend whose ingest responses carry `X-BB-Capabilities: service-items`.
+Until then — and always with older ones — every line carries its own, exactly as before.
 
 ## Known v1 simplifications
 
@@ -162,8 +195,11 @@ changing any tested behavior:
 - **The "worker" pipeline (stack parse → redact → fingerprint → fold → serialize) runs deferred
   on the same thread, not inside a real `node:worker_threads` Worker.** The architecture doc calls
   for a worker thread; what actually matters for the hot-path budget is that this work never runs
-  *synchronously inside the request's own call stack* — which holds true here, since it's deferred
-  to the periodic flush timer. True OS-thread parallelism (and the message-passing/structured-clone
+  *synchronously inside the request's own call stack* — which holds true here: captured errors
+  are folded soon after, in passes of at most a few milliseconds (`setImmediate`), so a storm
+  neither fills the buffer nor freezes the app; the flush then sends what is already folded. A
+  repeated stack is fingerprinted once (a byte-capped cache), and an occurrence's full event is
+  built only if it is kept as an example. True OS-thread parallelism (and the message-passing/structured-clone
   work that requires) is a fast-follow, not a correctness requirement at pilot scale.
 - **`HttpTransport` has no separate connect-phase timeout** — `fetch`'s `AbortController` only
   gives one total-request timeout, so `connectTimeoutMs` is accepted but not independently

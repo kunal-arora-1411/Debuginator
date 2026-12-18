@@ -4,6 +4,7 @@ import { ensureIssueLinksIndexes } from "./collections/issue-links.js";
 import { ensureEventsIndexes } from "./collections/events.js";
 import { ensureDeploysIndexes } from "./collections/deploys.js";
 import { ensureLogsIndexes, ensureRetentionIndex } from "./collections/logs.js";
+import { ensureRoutesIndexes, ensureRoutesRetentionIndex } from "./collections/routes.js";
 import { DEFAULT_LOG_RETENTION_DAYS } from "@bugbusterhq/types";
 
 /**
@@ -60,15 +61,23 @@ export class TenantDbResolver {
         ensureEventsIndexes(db),
         ensureDeploysIndexes(db),
         ensureLogsIndexes(db, { retentionDays: this.logsTtlDays(org) }),
+        // Not archived to S3, so no grace days: request totals expire with the org's retention.
+        ensureRoutesIndexes(db, { retentionDays: this.retentionFor(org) }),
       ]);
       this.ensuredIndexes.add(dbName);
     }
     return db;
   }
 
-  /** Applies an org's (new) retention to its logs TTL index now, for every backend process. */
+  /**
+   * Applies an org's (new) retention to its TTL indexes now, for every backend process: the log
+   * lines and the grouped request logs (`routes`), which are request logs too and expire with them.
+   */
   async applyLogRetention(dbName: string, org: { logRetentionDays?: number }): Promise<void> {
     const db = await this.forOrgDb(dbName, org);
-    await ensureRetentionIndex(db, this.logsTtlDays(org));
+    await Promise.all([
+      ensureRetentionIndex(db, this.logsTtlDays(org)),
+      ensureRoutesRetentionIndex(db, this.retentionFor(org)),
+    ]);
   }
 }

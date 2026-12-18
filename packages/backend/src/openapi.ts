@@ -117,7 +117,14 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: "Organization", description: "Which organization an API key belongs to." },
       { name: "Issues", description: "Folded errors: one issue per fingerprint." },
       { name: "Logs", description: "Application log lines, stored one by one." },
+// feat/deploys-endpoint
       { name: "Deploys", description: "Deployment history for an organization." },
+
+      {
+        name: "Routes",
+        description: "Request logs grouped per route: counts, status codes and latency.",
+      },
+
       { name: "Ingest", description: "Where the SDK and Agent send data." },
       { name: "Admin", description: "Operator-only: needs the backend's admin token." },
       { name: "Internal", description: "For schedulers: needs the backend's cron secret." },
@@ -427,6 +434,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
         },
       },
+// feat/deploys-endpoint
       "/deploys": {
         get: {
           tags: ["Deploys"],
@@ -439,12 +447,62 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               required: false,
               description: "Maximum deployments to return. Values above 200 are capped at 200.",
               schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+
+      "/routes": {
+        get: {
+          tags: ["Routes"],
+          operationId: "queryRoutes",
+          summary: "Requests per route, most requested first",
+          description:
+            "Grouped request logs (the SDK's `logRequests: { group: true }`), added up over the " +
+            "time range per service, environment, method and route. Stored per minute, so `from` " +
+            "is rounded down to its minute. Latency percentiles are computed from the added " +
+            "histograms and are within about 9% of the true value; `max` and `avg` are exact. " +
+            "The full log lines of failed, slow and example requests are in `GET /logs`, with " +
+            "`fields.kept` saying why each was kept.",
+          parameters: [
+            {
+              name: "service",
+              in: "query",
+              required: false,
+              description: "Exact service name.",
+              schema: { type: "string" },
+            },
+            {
+              name: "environment",
+              in: "query",
+              required: false,
+              description: "Exact environment.",
+              schema: { type: "string" },
+            },
+            {
+              name: "from",
+              in: "query",
+              required: false,
+              description: "Start of the range, inclusive, rounded down to the minute (ISO 8601).",
+              schema: { type: "string", format: "date-time" },
+            },
+            {
+              name: "to",
+              in: "query",
+              required: false,
+              description: "End of the range, inclusive (ISO 8601). Must not be before `from`.",
+              schema: { type: "string", format: "date-time" },
+            },
+            {
+              name: "limit",
+              in: "query",
+              required: false,
+              description: "Most routes returned. Values above 1000 are capped at 1000.",
+              schema: { type: "integer", minimum: 1, maximum: 1000, default: 100 },
+
             },
           ],
           responses: {
             "200": json(
               {
                 type: "object",
+// feat/deploys-endpoint
                 required: ["deploys"],
                 properties: {
                   deploys: {
@@ -462,11 +520,28 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                 },
               },
               "The organization's deployments, newest first.",
+
+                required: ["routes", "truncated"],
+                properties: {
+                  routes: { type: "array", items: ref("RouteSummary") },
+                  truncated: {
+                    type: "boolean",
+                    description: "True when more routes matched than `limit`.",
+                  },
+                },
+              },
+              "Routes, most requested first.",
+            ),
+            "400": errorResponse(
+              "A filter is malformed (unparseable date, `from` after `to`).",
+              "invalid from",
+
             ),
             "401": unauthorized,
             "403": orgDisabled,
           },
         },
+// feat/deploys-endpoint
         post: {
           tags: ["Deploys"],
           operationId: "createDeploy",
@@ -532,6 +607,72 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               "A deployment with this version already exists.",
               "Deployment version already exists",
             ),
+
+      },
+      "/routes/series": {
+        get: {
+          tags: ["Routes"],
+          operationId: "getRouteSeries",
+          summary: "One route over time",
+          description:
+            "Requests, 5xx and p95 latency per step for one route, for a sparkline. The step is a " +
+            "whole number of minutes, chosen so the range fits in 120 points; every step is " +
+            "present, with zero requests where there were none. Without `from`, the series starts " +
+            "at the route's first stored minute.",
+          parameters: [
+            ...["service", "environment", "method", "route"].map((name) => ({
+              name,
+              in: "query",
+              required: true,
+              description: `The route's \`${name}\`, exactly as \`GET /routes\` returned it.`,
+              schema: { type: "string" },
+            })),
+            {
+              name: "from",
+              in: "query",
+              required: false,
+              description: "Start of the range, inclusive, rounded down to the minute (ISO 8601).",
+              schema: { type: "string", format: "date-time" },
+            },
+            {
+              name: "to",
+              in: "query",
+              required: false,
+              description: "End of the range, inclusive (ISO 8601).",
+              schema: { type: "string", format: "date-time" },
+            },
+          ],
+          responses: {
+            "200": json(
+              {
+                type: "object",
+                required: ["stepSeconds", "points"],
+                properties: {
+                  stepSeconds: { type: "integer", description: "Width of each point." },
+                  points: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["t", "requests", "serverErrors", "p95Ms"],
+                      properties: {
+                        t: { type: "string", format: "date-time", description: "Step start." },
+                        requests: { type: "integer" },
+                        serverErrors: { type: "integer" },
+                        p95Ms: { type: ["number", "null"] },
+                      },
+                    },
+                  },
+                },
+              },
+              "Oldest first. Empty when the route has no requests in the range.",
+            ),
+            "400": errorResponse(
+              "A required parameter is missing or a date is malformed.",
+              "route is required",
+            ),
+            "401": unauthorized,
+            "403": orgDisabled,
+
           },
         },
       },
@@ -543,8 +684,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           description:
             "The body is NDJSON: one `EnvelopeItem` JSON object per line. Items of type `fold` and " +
             "`exemplar` become issues, `log` items are stored as log lines (invalid ones are " +
-            "dropped individually), and `meta` items carry drop counters. Re-sending a batch is " +
-            "safe for logs (deduplicated by `logId`).\n\n" +
+            "dropped individually), `route` items are added to their route's per-minute request " +
+            "counts (see `GET /routes`), and `meta` items carry drop counters. Re-sending a batch " +
+            "is safe for logs (deduplicated by `logId`); folds and routes are counts, so a batch " +
+            "that was accepted (202) must not be sent again.\n\n" +
             "The response headers are backpressure directives the sender should obey.",
           parameters: [
             {
@@ -1188,8 +1331,8 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           operationId: "getStorageReport",
           summary: "How much each organization stores",
           description:
-            "Per organization: documents, data size, size on disk and index size for logs, issues " +
-            "and example events; the compressor each uses; log lines received per day for the last " +
+            "Per organization: documents, data size, size on disk and index size for logs, " +
+            "grouped request logs (routes), issues, example events and cause links; the compressor each uses; log lines received per day for the last " +
             "7 days with their estimated size; and how many stored example events no issue " +
             "references (removed by `pnpm --filter @bugbusterhq/backend cleanup-events`). " +
             "Largest organization first. Read-only.",
@@ -1297,6 +1440,54 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
         },
         LogEntry: { description: "One application log line.", ...schemaOf(LogEntrySchema) },
+        RouteSummary: {
+          type: "object",
+          description: "One route's requests over the queried range.",
+          required: [
+            "service",
+            "environment",
+            "method",
+            "route",
+            "requests",
+            "statusCounts",
+            "serverErrors",
+            "errorRate",
+            "latencyMs",
+          ],
+          properties: {
+            service: { type: "string" },
+            environment: { type: "string" },
+            method: { type: "string", example: "GET" },
+            route: {
+              type: "string",
+              description:
+                "The route template, e.g. `/orders/:id`. `<unmatched>` for requests no route " +
+                "matched; `<other>` for routes past the SDK's per-window cap.",
+            },
+            requests: { type: "integer" },
+            statusCounts: {
+              type: "object",
+              additionalProperties: { type: "integer" },
+              description: "Requests per HTTP status code.",
+              example: { "200": 1180, "404": 12, "503": 3 },
+            },
+            serverErrors: { type: "integer", description: "Requests answered with a 5xx." },
+            errorRate: { type: "number", minimum: 0, maximum: 1, description: "5xx / requests." },
+            latencyMs: {
+              type: "object",
+              description:
+                "Milliseconds; null when no request had a duration. Percentiles within about 9%.",
+              required: ["p50", "p95", "p99", "max", "avg"],
+              properties: {
+                p50: { type: ["number", "null"] },
+                p95: { type: ["number", "null"] },
+                p99: { type: ["number", "null"] },
+                max: { type: ["number", "null"] },
+                avg: { type: ["number", "null"] },
+              },
+            },
+          },
+        },
         EnvelopeItem: {
           description: "One line of an ingest body.",
           ...schemaOf(EnvelopeItemSchema),
@@ -1401,6 +1592,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                     type: "object",
                     properties: {
                       logs: collectionStorageSchema,
+                      routes: collectionStorageSchema,
                       issues: collectionStorageSchema,
                       events: collectionStorageSchema,
                     },

@@ -77,6 +77,24 @@ function safeKey(key: string): string {
   return k.length > 0 ? k : "_";
 }
 
+/**
+ * Per key name: its Mongo-safe form, and whether it names a secret. Working that out takes a few
+ * regex passes, and the same handful of key names ("method", "path", "status", "userId") come up
+ * on nearly every line, so each name is worked out once. Bounded: past the cap the cache is
+ * emptied and refilled, which costs only the work it was saving.
+ */
+const KEY_CACHE_MAX = 2_000;
+const keyCache = new Map<string, { key: string; sensitive: boolean }>();
+function keyInfo(rawKey: string): { key: string; sensitive: boolean } {
+  let info = keyCache.get(rawKey);
+  if (info === undefined) {
+    if (keyCache.size >= KEY_CACHE_MAX) keyCache.clear();
+    info = { key: safeKey(rawKey), sensitive: isSensitiveKey(rawKey) };
+    keyCache.set(rawKey, info);
+  }
+  return info;
+}
+
 function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max)}…[+${s.length - max} chars]` : s;
 }
@@ -151,8 +169,8 @@ function toSafeObject(
       out["_truncatedKeys"] = entries.length - kept;
       break;
     }
-    const key = safeKey(rawKey);
-    if (isSensitiveKey(rawKey)) {
+    const { key, sensitive } = keyInfo(rawKey);
+    if (sensitive) {
       out[key] = REDACTED_VALUE;
       kept++;
       continue;
@@ -171,28 +189,48 @@ function toSafeObject(
   return out;
 }
 
-/** Returns a sanitized copy of `fields`, or undefined if there is nothing worth sending. */
-export function sanitizeFields(
+function sanitize(
   fields: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
+): { value: Record<string, unknown>; json: string } | undefined {
   if (fields === undefined) return undefined;
   let result: Record<string, unknown>;
   try {
     const entries = Object.keys(fields).map((k): [string, unknown] => [k, undefined]);
     result = toSafeObject(fields, entries, 0, []);
   } catch {
-    return { _unserializable: true };
+    const value = { _unserializable: true };
+    return { value, json: JSON.stringify(value) };
   }
   if (Object.keys(result).length === 0) return undefined;
 
-  const bytes = Buffer.byteLength(JSON.stringify(result), "utf8");
+  const json = JSON.stringify(result);
+  const bytes = Buffer.byteLength(json, "utf8");
   if (bytes > MAX_LOG_FIELDS_BYTES) {
     // Too big to ship usefully: say so explicitly rather than silently clipping JSON mid-value.
-    return {
+    const value = {
       _truncated: true,
       _originalApproxBytes: bytes,
       _keys: Object.keys(result).slice(0, 20),
     };
+    return { value, json: JSON.stringify(value) };
   }
-  return result;
+  return { value: result, json };
+}
+
+/** Returns a sanitized copy of `fields`, or undefined if there is nothing worth sending. */
+export function sanitizeFields(
+  fields: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  return sanitize(fields)?.value;
+}
+
+/**
+ * The same sanitized copy, as the JSON text it serializes to — the form the line encoder needs.
+ * Sanitizing already serializes the result once (to check its size), so this returns that text
+ * instead of making the caller serialize it a second time.
+ */
+export function sanitizeFieldsJson(
+  fields: Record<string, unknown> | undefined,
+): string | undefined {
+  return sanitize(fields)?.json;
 }

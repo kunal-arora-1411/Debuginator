@@ -17,23 +17,56 @@ export interface FoldRecordInput {
   release?: string;
   /** The issue another service failed with earlier in this occurrence's request, if any. */
   causedBy?: string;
-  event: BugBusterEvent; // exemplar candidate for this occurrence
+  /**
+   * This occurrence's event, a candidate example. Pass a LazyEvent (see lazyEvent) to build it only
+   * if the occurrence is kept: at most MAX_EXEMPLARS_PER_ISSUE per issue per window are, so in a
+   * storm almost none of the per-occurrence work of building one (redaction, ids, timestamps) runs.
+   */
+  event: BugBusterEvent | LazyEvent;
+}
+
+/** An occurrence's event, built on first use. `event()` returns the same object every call. */
+export interface LazyEvent {
+  readonly lazy: true;
+  readonly timestampMs: number;
+  /** The service the occurrence came from, needed before the event is built. */
+  readonly service: string;
+  event(): BugBusterEvent;
+}
+
+export function lazyEvent(
+  timestampMs: number,
+  service: string,
+  build: () => BugBusterEvent,
+): LazyEvent {
+  let built: BugBusterEvent | undefined;
+  return { lazy: true, timestampMs, service, event: () => (built ??= build()) };
+}
+
+type EventSource = BugBusterEvent | LazyEvent;
+
+function isLazy(source: EventSource): source is LazyEvent {
+  return (source as LazyEvent).lazy === true;
+}
+
+function materialize(source: EventSource): BugBusterEvent {
+  return isLazy(source) ? source.event() : source;
 }
 
 interface FoldEntry {
-  windowStart: string;
+  windowStartMs: number;
   count: number;
   userIds: Set<string>;
   endpointCounts: Map<string, number>;
   durationSamplesMs: number[];
   releases: Set<string>;
   service: string;
-  firstEvent: BugBusterEvent;
-  lastEvent: BugBusterEvent;
-  slowestEvent: BugBusterEvent;
+  firstEvent: EventSource;
+  lastEvent: EventSource;
+  slowestEvent: EventSource;
   slowestMs: number;
-  novelStackEvent?: BugBusterEvent;
-  perReleaseEvent: Map<string, BugBusterEvent>;
+  novelStackEvent?: EventSource;
+  perReleaseEvent: Map<string, EventSource>;
   /** cause fingerprint -> occurrences in this window that followed it (root-cause-graph.md §3). */
   causedBy: Map<string, number>;
 }
@@ -62,14 +95,15 @@ export class FoldTable {
 
     const existing = this.entries.get(key);
     if (!existing) {
+      const source = input.event;
       this.entries.set(key, {
-        windowStart: new Date(input.event.timestamp).toISOString(),
+        windowStartMs: isLazy(source) ? source.timestampMs : Date.parse(source.timestamp),
         count: 1,
         userIds: new Set(input.userId ? [input.userId] : []),
         endpointCounts: new Map(input.endpoint ? [[input.endpoint, 1]] : []),
         durationSamplesMs: input.durationMs !== undefined ? [input.durationMs] : [],
         releases: new Set(input.release ? [input.release] : []),
-        service: input.event.service.name,
+        service: isLazy(source) ? source.service : source.service.name,
         firstEvent: input.event,
         lastEvent: input.event,
         slowestEvent: input.event,
@@ -106,12 +140,17 @@ export class FoldTable {
     existing.lastEvent = input.event;
   }
 
-  /** Selects exemplars for one entry, priority-ordered, capped at MAX_EXEMPLARS_PER_ISSUE. */
+  /**
+   * Selects exemplars for one entry, priority-ordered, capped at MAX_EXEMPLARS_PER_ISSUE. Only the
+   * candidates looked at here are ever built.
+   */
   private selectExemplars(entry: FoldEntry): BugBusterEvent[] {
     const seen = new Set<string>();
     const selected: BugBusterEvent[] = [];
-    const push = (evt: BugBusterEvent | undefined) => {
-      if (!evt || seen.has(evt.eventId) || selected.length >= MAX_EXEMPLARS_PER_ISSUE) return;
+    const push = (source: EventSource | undefined) => {
+      if (!source || selected.length >= MAX_EXEMPLARS_PER_ISSUE) return;
+      const evt = materialize(source);
+      if (seen.has(evt.eventId)) return;
       seen.add(evt.eventId);
       selected.push(evt);
     };
@@ -137,7 +176,7 @@ export class FoldTable {
 
       deltas.push({
         fingerprint: key,
-        windowStart: entry.windowStart,
+        windowStart: new Date(entry.windowStartMs).toISOString(),
         windowEnd,
         count: entry.count,
         userIds: [...entry.userIds],
@@ -162,11 +201,14 @@ function countCause(causes: Map<string, number>, cause: string): void {
   else if (causes.size < MAX_CAUSES_PER_DELTA) causes.set(cause, 1);
 }
 
+/** `entry`'s slots that `evt` came from are already built (selectExemplars), so this builds nothing. */
 function roleFor(evt: BugBusterEvent, entry: FoldEntry): BugBusterEvent["exemplarRole"] {
-  if (entry.novelStackEvent?.eventId === evt.eventId) return "one-novel-stack";
-  if (entry.firstEvent.eventId === evt.eventId) return "first";
-  if (entry.lastEvent.eventId === evt.eventId) return "last";
-  if (entry.slowestEvent.eventId === evt.eventId) return "slowest";
+  const is = (source: EventSource | undefined) =>
+    source !== undefined && materialize(source).eventId === evt.eventId;
+  if (is(entry.novelStackEvent)) return "one-novel-stack";
+  if (is(entry.firstEvent)) return "first";
+  if (is(entry.lastEvent)) return "last";
+  if (is(entry.slowestEvent)) return "slowest";
   return "one-per-release";
 }
 

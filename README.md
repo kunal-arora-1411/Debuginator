@@ -6,6 +6,21 @@ they ever touch the network. A 50,000-event error storm becomes a handful of agg
 plus a few full-fidelity exemplars, computed where the storm is happening, not after it's already
 cost you the bandwidth.
 
+**Measured** ([`bench/storm`](bench/storm), 50,000 identical errors at 10,000/s, median of 5 runs,
+same machine and collector for both, default settings):
+
+| | Sent | Sent, gzipped | Backend writes | Errors counted | App CPU added | Longest event-loop freeze |
+|---|---:|---:|---:|---:|---:|---:|
+| OpenTelemetry (OTLP/protobuf, one span per failed request) | 38.4 MB | 2.4 MB | 50,000 | 50,000 | 1.75 s | 54 ms |
+| BugBuster, direct | **4.9 KB** | **1.5 KB** | **6** | 50,000 | 1.41 s | 37 ms |
+| BugBuster, via the Agent | **985 B** | **981 B** | **5** | 50,000 | 1.38 s | 13 ms |
+
+About **8,000× fewer bytes and writes**, nothing dropped, and less CPU and memory than
+OpenTelemetry. Where it does not hold: with 5,000 different kinds of error in the storm there is
+little to group, so BugBuster still sends a third of OpenTelemetry's bytes (gzipped) but uses more
+CPU and memory, and its flush pauses the event loop for about 250 ms. All scenarios, columns and
+the before/after of the fixes the benchmark led to: [`bench/storm`](bench/storm).
+
 BugBuster is **self-hosted**: you run the backend (a Node service plus MongoDB) yourself, and your
 applications report to it through the npm SDK.
 
@@ -395,10 +410,11 @@ the background every ~5 seconds. If the buffer fills or the network is down, dat
 | `agentSocketPath` | `/var/run/bugbuster/agent.sock` | Where to look for the Agent. Checked once at `init()`. |
 | `backendUrl` | — | Ingest URL for direct mode (used only when no Agent is found). |
 | `minLogLevel` | `"info"` | `debug` / `info` / `warn` / `error`. Lower levels are discarded almost for free. |
-| `flushMaxDelayMs` | `5000` | How often buffered data is sent. |
+| `flushMaxDelayMs` | `5000` | How often folded errors are sent. |
+| `logFlushDelayMs` | `1000` | The longest a log line waits to be sent; a full batch goes sooner. |
 | `shutdownFlushTimeoutMs` | `2000` | Upper bound on `shutdown()`, so it never delays a deploy. |
 | `ringBufferBytes` | 8 MB | Memory cap for captured errors. |
-| `logBufferBytes` | 4 MB | Separate memory cap for log lines — a log flood can never evict an error. |
+| `logBufferBytes` | 4 MB | Separate memory cap for log lines waiting to be sent — a log flood can never evict an error. |
 | `flushMaxBatchBytes` | 512 KB | Max size of one request; bigger flushes are split. |
 | `maxLiveFingerprints` | 10,000 | Distinct error types folded per flush window. |
 
@@ -438,6 +454,8 @@ import { bugbuster } from "./bugbuster.js";
 
 const bb = createExpressIntegration(bugbuster, {
   logRequests: { ignorePaths: ["/healthz"] },  // optional: one access-log line per request
+  // logRequests: { group: true },  // or: per-route counts and latency, full lines only for
+  //                                 // failed, slow and a few example requests (Routes view)
 });
 
 const app = express();
@@ -830,6 +848,11 @@ Why it's built this way — read before changing the core:
 - [`docs/glossary.md`](docs/glossary.md) — plain-English definitions of every term used here.
 - [`docs/architecture/root-cause-graph.md`](docs/architecture/root-cause-graph.md) — finding the
   root cause across services from folded data: the `X-BB-Cause` header and the issue graph.
+- [`bench/storm`](bench/storm) — the error-storm benchmark against OpenTelemetry: method,
+  fairness notes, and the latest results. To run it and check its numbers on your own machine:
+  [`TESTING.md`](TESTING.md).
+- [`bench/overhead`](bench/overhead) — the same service with no telemetry, with BugBuster and
+  with OpenTelemetry: what each adds per request, and where that time goes, step by step.
 - [`docs/api.md`](docs/api.md) · [`docs/schema.md`](docs/schema.md) — the Query API and the
   MongoDB schema.
 

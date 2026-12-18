@@ -1,0 +1,334 @@
+[
+ [
+  {
+   "file": "row1-01.svg",
+   "style": "--baseline-offset: -1rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row1-02.svg",
+   "style": "--baseline-offset: -0.35rem; --logo-max-height: 4.75rem;"
+  },
+  {
+   "file": "row1-03.svg",
+   "style": "--baseline-offset: -0.35rem; --logo-max-height: 2.2rem;"
+  },
+  {
+   "file": "row1-04.svg",
+   "style": "--baseline-offset: -0.55rem; --logo-max-height: 2.6rem;"
+  },
+  {
+   "file": "row1-05.svg",
+   "style": "--baseline-offset: -2.75rem; --logo-max-height: 4.5rem;"
+  },
+  {
+   "file": "row1-06.svg",
+   "style": "--baseline-offset: -0.3rem; --logo-max-height: 3.15rem;"
+  },
+  {
+   "file": "row1-07.svg",
+   "style": "--baseline-offset: -0.65rem; --logo-max-height: 4rem;"
+  },
+  {
+   "file": "row1-08.svg",
+   "style": "--baseline-offset: -0.65rem; --logo-max-height: 2.5rem;"
+  },
+  {
+   "file": "row1-09.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row1-10.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.05rem;"
+  },
+  {
+   "file": "row1-11.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.8rem;"
+  },
+  {
+   "file": "row1-12.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.75rem;"
+  },
+  {
+   "file": "row1-13.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row1-14.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.75rem;"
+  },
+  {
+   "file": "row1-15.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.2rem;"
+  },
+  {
+   "file": "row1-16.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row1-17.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 4.75rem;"
+  },
+  {
+   "file": "row1-18.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.6rem;"
+  },
+  {
+   "file": "row1-19.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.35rem;"
+  },
+  {
+   "file": "row1-20.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.5rem;"
+  }
+ ],
+ [
+  {
+   "file": "row2-01.svg",
+   "style": "--baseline-offset: 0.25rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row2-02.svg",
+   "style": "--baseline-offset: -0.35rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row2-03.svg",
+   "style": "--baseline-offset: -0.65rem; --logo-max-height: 3.5rem;"
+  },
+  {
+   "file": "row2-04.svg",
+   "style": "--baseline-offset: -0.1rem; --logo-max-height: 3.5rem;"
+  },
+  {
+   "file": "row2-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.65rem;"
+  },
+  {
+   "file": "row2-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.55rem;"
+  },
+  {
+   "file": "row2-01.svg",
+   "style": "--baseline-offset: 0.25rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row2-02.svg",
+   "style": "--baseline-offset: -0.35rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row2-03.svg",
+   "style": "--baseline-offset: -0.65rem; --logo-max-height: 3.5rem;"
+  },
+  {
+   "file": "row2-04.svg",
+   "style": "--baseline-offset: -0.1rem; --logo-max-height: 3.5rem;"
+  },
+  {
+   "file": "row2-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.65rem;"
+  },
+  {
+   "file": "row2-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.55rem;"
+  }
+ ],
+ [
+  {
+   "file": "row3-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.7rem;"
+  },
+  {
+   "file": "row3-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row3-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.55rem;"
+  },
+  {
+   "file": "row3-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.4rem;"
+  },
+  {
+   "file": "row3-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.4rem;"
+  },
+  {
+   "file": "row3-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  },
+  {
+   "file": "row3-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.7rem;"
+  },
+  {
+   "file": "row3-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3rem;"
+  },
+  {
+   "file": "row3-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.55rem;"
+  },
+  {
+   "file": "row3-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.4rem;"
+  },
+  {
+   "file": "row3-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.4rem;"
+  },
+  {
+   "file": "row3-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  }
+ ],
+ [
+  {
+   "file": "row4-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.3rem;"
+  },
+  {
+   "file": "row4-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.95rem;"
+  },
+  {
+   "file": "row4-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 4.5rem;"
+  },
+  {
+   "file": "row4-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.05rem;"
+  },
+  {
+   "file": "row4-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.45rem;"
+  },
+  {
+   "file": "row4-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  },
+  {
+   "file": "row4-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.3rem;"
+  },
+  {
+   "file": "row4-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.95rem;"
+  },
+  {
+   "file": "row4-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 4.5rem;"
+  },
+  {
+   "file": "row4-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.05rem;"
+  },
+  {
+   "file": "row4-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.45rem;"
+  },
+  {
+   "file": "row4-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  }
+ ],
+ [
+  {
+   "file": "row5-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.3rem;"
+  },
+  {
+   "file": "row5-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.6rem;"
+  },
+  {
+   "file": "row5-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row5-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.75rem;"
+  },
+  {
+   "file": "row5-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  },
+  {
+   "file": "row5-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.85rem;"
+  },
+  {
+   "file": "row5-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.3rem;"
+  },
+  {
+   "file": "row5-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.6rem;"
+  },
+  {
+   "file": "row5-03.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.25rem;"
+  },
+  {
+   "file": "row5-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.75rem;"
+  },
+  {
+   "file": "row5-05.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.0rem;"
+  },
+  {
+   "file": "row5-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.85rem;"
+  }
+ ],
+ [
+  {
+   "file": "row6-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.5rem;"
+  },
+  {
+   "file": "row6-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.7rem;"
+  },
+  {
+   "file": "row6-03.svg",
+   "style": "--baseline-offset: -0.6rem; --logo-max-height: 4.75rem;"
+  },
+  {
+   "file": "row6-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.8rem;"
+  },
+  {
+   "file": "row6-05.svg",
+   "style": "--baseline-offset: 0.05rem; --logo-max-height: 2.45rem;"
+  },
+  {
+   "file": "row6-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.9rem;"
+  },
+  {
+   "file": "row6-01.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 2.5rem;"
+  },
+  {
+   "file": "row6-02.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 3.7rem;"
+  },
+  {
+   "file": "row6-03.svg",
+   "style": "--baseline-offset: -0.6rem; --logo-max-height: 4.75rem;"
+  },
+  {
+   "file": "row6-04.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.8rem;"
+  },
+  {
+   "file": "row6-05.svg",
+   "style": "--baseline-offset: 0.05rem; --logo-max-height: 2.45rem;"
+  },
+  {
+   "file": "row6-06.svg",
+   "style": "--baseline-offset: 0rem; --logo-max-height: 1.9rem;"
+  }
+ ]
+]

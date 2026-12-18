@@ -9,6 +9,8 @@ import {
   type ResolvedOrg,
 } from "@bugbusterhq/types";
 import {
+  CAPABILITY_SERVICE_ITEMS,
+  HEADER_CAPABILITIES,
   HEADER_CONFIG_VERSION,
   HEADER_RETRY_AFTER,
   HEADER_SAMPLE_DIRECTIVE,
@@ -32,6 +34,12 @@ import {
 } from "./db/collections/issues.js";
 import { getExemplarsByIds } from "./db/collections/events.js";
 import { decodeLogsCursor, getLogFacets, queryLogs, type LogQuery } from "./db/collections/logs.js";
+import {
+  queryRouteSeries,
+  queryRoutes,
+  type RouteQuery,
+  type RouteSeriesQuery,
+} from "./db/collections/routes.js";
 import { attachFidelity } from "./query/fidelity.js";
 import { getCauseGraph } from "./query/causes.js";
 import { orgStorageReport } from "./db/storage-report.js";
@@ -48,6 +56,8 @@ const DEFAULT_ISSUES_LIMIT = 50;
 const MAX_ISSUES_LIMIT = 200;
 const DEFAULT_LOGS_LIMIT = 100;
 const MAX_LOGS_LIMIT = 500;
+const DEFAULT_ROUTES_LIMIT = 100;
+const MAX_ROUTES_LIMIT = 1000;
 const FACETS_CACHE_MS = 60_000;
 /** An org id becomes part of a MongoDB database name, so it is kept to a safe, short alphabet. */
 const ORG_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -109,6 +119,63 @@ function singleString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/** The optional `from` / `to` (ISO 8601) every time-ranged query takes; `from` after `to` is an error. */
+function parseTimeRange(
+  q: Record<string, unknown>,
+): { from?: Date; to?: Date } | { error: string } {
+  const dates: { from?: Date; to?: Date } = {};
+  for (const key of ["from", "to"] as const) {
+    const raw = singleString(q[key]);
+    if (raw === undefined) continue;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return { error: `invalid ${key}` };
+    dates[key] = d;
+  }
+  if (dates.from && dates.to && dates.from > dates.to) {
+    return { error: "from must not be after to" };
+  }
+  return dates;
+}
+
+/** Parses/validates `GET /routes` query parameters, the same way as `GET /logs`. */
+export function parseRouteQuery(
+  q: Record<string, unknown>,
+): { query: RouteQuery } | { error: string } {
+  const dates = parseTimeRange(q);
+  if ("error" in dates) return dates;
+  const requestedLimit = Number(q.limit);
+  return {
+    query: {
+      service: singleString(q.service),
+      environment: singleString(q.environment),
+      from: dates.from,
+      to: dates.to,
+      limit:
+        Number.isInteger(requestedLimit) && requestedLimit > 0
+          ? Math.min(requestedLimit, MAX_ROUTES_LIMIT)
+          : DEFAULT_ROUTES_LIMIT,
+    },
+  };
+}
+
+/** Parses `GET /routes/series`: one route, named exactly as `GET /routes` returned it. */
+export function parseRouteSeriesQuery(
+  q: Record<string, unknown>,
+): { query: RouteSeriesQuery } | { error: string } {
+  const dates = parseTimeRange(q);
+  if ("error" in dates) return dates;
+  const named = {
+    service: singleString(q.service),
+    environment: singleString(q.environment),
+    method: singleString(q.method),
+    route: singleString(q.route),
+  };
+  for (const [key, value] of Object.entries(named)) {
+    if (value === undefined) return { error: `${key} is required` };
+  }
+  return { query: { ...(named as Omit<RouteSeriesQuery, "from" | "to">), ...dates } };
+}
+
 /**
  * Parses/validates `GET /logs` query parameters. Returns either a ready LogQuery or the message
  * of the first thing wrong with the request (→ 400) — never a silently-wrong result.
@@ -125,16 +192,8 @@ export function parseLogQuery(q: Record<string, unknown>): { query: LogQuery } |
     }
   }
 
-  const dates: Record<"from" | "to", Date | undefined> = { from: undefined, to: undefined };
-  for (const key of ["from", "to"] as const) {
-    const raw = singleString(q[key]);
-    if (raw === undefined) continue;
-    const d = new Date(raw);
-    if (Number.isNaN(d.getTime())) return { error: `invalid ${key}` };
-    dates[key] = d;
-  }
-  if (dates.from && dates.to && dates.from > dates.to)
-    return { error: "from must not be after to" };
+  const dates = parseTimeRange(q);
+  if ("error" in dates) return dates;
 
   let cursor;
   const cursorRaw = singleString(q.cursor);
@@ -798,6 +857,8 @@ export function registerRoutes(
     reply.header(HEADER_SAMPLE_DIRECTIVE, JSON.stringify(directives.sample));
     reply.header(HEADER_SUPPRESS_FINGERPRINTS, JSON.stringify(directives.suppressFingerprints));
     reply.header(HEADER_CONFIG_VERSION, String(directives.configVersion));
+    // Formats this backend reads beyond the original one, so an SDK knows it may use them.
+    reply.header(HEADER_CAPABILITIES, CAPABILITY_SERVICE_ITEMS);
     if (directives.retryAfterSeconds !== undefined) {
       reply.header(HEADER_RETRY_AFTER, String(directives.retryAfterSeconds));
     }
@@ -962,6 +1023,40 @@ export function registerRoutes(
     const value = await getLogFacets(db);
     facetsCache.set(org.dbName, { at: Date.now(), value });
     await reply.send(value);
+  });
+
+  // ---- Routes: grouped request logs (packages/types/src/route.ts) ------------------------------
+
+  // Per route over a time range: requests, status codes, 5xx rate and latency percentiles, most
+  // requested first. Filters: service, environment, from/to (ISO), limit. Percentiles are computed
+  // here from the added histograms, never stored.
+  app.get<{ Querystring: Record<string, unknown> }>("/routes", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+
+    const parsed = parseRouteQuery(request.query);
+    if ("error" in parsed) {
+      await reply.code(400).send({ error: parsed.error });
+      return;
+    }
+
+    const db = await tenants.forOrgDb(org.dbName, org);
+    await reply.send(await queryRoutes(db, parsed.query));
+  });
+
+  // One route over time, for the dashboard's sparkline.
+  app.get<{ Querystring: Record<string, unknown> }>("/routes/series", async (request, reply) => {
+    const org = await requireOrg(request, reply, controlDb);
+    if (!org) return;
+
+    const parsed = parseRouteSeriesQuery(request.query);
+    if ("error" in parsed) {
+      await reply.code(400).send({ error: parsed.error });
+      return;
+    }
+
+    const db = await tenants.forOrgDb(org.dbName, org);
+    await reply.send(await queryRouteSeries(db, parsed.query));
   });
 
   // ---- Email alerts: the scheduler's entry point ------------------------------------------------
