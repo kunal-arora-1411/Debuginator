@@ -40,7 +40,7 @@ export default function Home() {
               </div>
             </h1>
             <div className="hero-ctas">
-              <p>Error monitoring considered “not bad” by the developers <em>and</em> agents who run it.</p>
+              <p>A thousand repeats of the same error land in <em>one issue</em>, with the logs to match.</p>
               <div className="hero-buttons">
                 <Cta href="#install" variant="pink" size="lg">Set it up</Cta>
                 <Cta href={links.selfHost} variant="yellow" size="lg">Self-host it</Cta>

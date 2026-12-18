@@ -1,0 +1,52 @@
+﻿.agents-board-wrap { margin-top: 1.5rem; }
+.agents-board {
+  display: block;
+  width: 100%;
+  aspect-ratio: 390 / 342;
+  font-family: var(--font-display);
+  text-anchor: middle;
+  color: #19151c;
+}
+@media (width >= 48rem) {
+  .agents-board { aspect-ratio: 660 / 342; }
+}
+@media (width >= 64rem) {
+  .agents-board-wrap { margin-top: 2.5rem; }
+}
+.board-labels, .board-protocol {
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.board-labels { fill: #311a54; }
+.board-protocol { fill: var(--fg); }
+.board-tile text {
+  fill: var(--fg);
+  font-size: 11px;
+  font-weight: 700;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.board-wire {
+  fill: none;
+  stroke: #311a54;
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board-tile { animation: board-enter .55s var(--ease-spring) both; }
+  .board-eye { animation: board-hover 3s ease-in-out infinite; }
+  .board-wire { animation: board-signal 4s linear infinite; }
+}
+@keyframes board-enter {
+  from { opacity: 0; transform: translateY(15px) scale(.8); }
+}
+@keyframes board-hover {
+  50% { transform: translateY(-4px); }
+}
+@keyframes board-signal {
+  0%, 22%, 100% { stroke: #311a54; }
+  10% { stroke: white; }
+  to { stroke-dashoffset: -96; }
+}
