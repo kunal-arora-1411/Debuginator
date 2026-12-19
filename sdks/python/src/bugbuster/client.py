@@ -35,6 +35,7 @@ from bugbuster.stack import (
     caller_frame,
     compute_fingerprint,
     frames_of_error,
+    set_in_app_modules,
     source_of,
 )
 from bugbuster.transport import (
@@ -435,6 +436,8 @@ def init(
     capture_log_messages: bool = False,
     capture_logs: bool | str = False,
     ignore_loggers: Iterable[str] = (),
+    in_app_include: Iterable[str] = (),
+    in_app_exclude: Iterable[str] = (),
     include_messages: bool = True,
     before_send: BeforeSend | None = None,
     agent_socket_path: str = DEFAULT_AGENT_SOCKET,
@@ -454,6 +457,10 @@ def init(
     capture_logs: also send what the app logs, to read in the dashboard's Logs page. True sends
         INFO and above; "DEBUG", "INFO", "WARNING" or "ERROR" sends that level and above.
     ignore_loggers: names of loggers to ignore, along with the loggers under them.
+    in_app_include: names of modules that are the app's own code, along with the modules under
+        them, wherever they are installed. For an app installed with `pip install`.
+    in_app_exclude: names of modules that are not the app's own code, such as copied-in libraries.
+        Where the two overlap, the longer name wins.
     include_messages: False sends no error messages and no log lines, for apps whose messages may
         contain private data. Error types and tracebacks (without messages) are still sent.
     before_send: called with each error as a dict before it is sent. Return it, changed or not,
@@ -464,6 +471,10 @@ def init(
     global _client
     try:
         shutdown()
+        set_in_app_modules(
+            _module_names(in_app_include, "in_app_include"),
+            _module_names(in_app_exclude, "in_app_exclude"),
+        )
         key = _setting(api_key, "BUGBUSTER_API_KEY")
         if not key:
             return False
@@ -543,6 +554,16 @@ def _setting(value: str | None, variable: str) -> str | None:
     """An argument, or else an environment variable. Blank counts as not set."""
     text = (value if value is not None else os.environ.get(variable, "")).strip()
     return text or None
+
+
+def _module_names(names: Iterable[str], option: str) -> tuple[str, ...]:
+    if isinstance(names, str):  # in_app_include="orders" would otherwise be o, r, d, e, r, s
+        names = [names]
+    checked = tuple(str(name).strip() for name in names)
+    for name in checked:
+        if not all(part.isidentifier() for part in name.split(".")):
+            raise ValueError(f'{option} takes module names, such as "orders", not {name!r}')
+    return checked
 
 
 def _ingest_url(backend_url: str | None) -> str:

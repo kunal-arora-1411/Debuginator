@@ -137,11 +137,21 @@ bugbuster.init(project="clinic-api", before_send=before_send)
 | `capture_log_messages` | `False` | `True` also reports errors that are logged without an exception |
 | `capture_logs` | `False` | `True` also [sends your logs](#sending-your-logs) |
 | `ignore_loggers` | none | Logger names to ignore, such as `["celery.beat"]` |
+| `in_app_include` | none | Your own packages, such as `["orders"]`, if you install your app with `pip install`. See below. |
+| `in_app_exclude` | none | Packages inside your app that are not your code, such as a copied-in library |
 | `include_messages` | `True` | `False` leaves out every error message and log line |
 | `before_send` | none | Change or drop each error before it is sent |
 | `listen` | `True` | `False` reports only what you capture yourself |
 | `agent_socket_path` | `/var/run/bugbuster/agent.sock` | Where the BugBuster Agent listens, if there is one |
 | `debug` | `False` | Print the SDK's own problems to stderr |
+
+The SDK tells your code from libraries' by where it is: anything under `site-packages` counts as a
+library. It groups errors by your own lines, and the dashboard shows the line of yours where each
+one happened. If you install your app with `pip install .`, as many Docker images do, your code is
+in `site-packages` too, so name its packages in `in_app_include`. Changing either option changes
+how some errors are grouped, so they may show up once as new issues. Both take module names, as
+in `import`: a name that isn't one, such as `my-app`, turns reporting off, as a wrong backend URL
+does, and `init` says why on stderr.
 
 There are two more functions. `bugbuster.flush()` sends everything now, for serverless functions;
 it waits at most 2 seconds, or `flush(timeout=...)`. `bugbuster.shutdown()` does the same and stops,

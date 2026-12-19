@@ -53,5 +53,5 @@ def _read(record: Any) -> Logged:
         get_message=lambda: message,
         get_fields=lambda: record["extra"],
         error=exception.value if exception else None,
-        frame=make_frame(record["function"], record["file"].path, record["line"]),
+        frame=make_frame(record["function"], record["file"].path, record["line"], record["name"]),
     )
