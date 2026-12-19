@@ -11,6 +11,7 @@ from schema import CONTRACT, check_item
 
 from bugbuster import wire
 from bugbuster.grouping import DropCounts, Example, Group
+from bugbuster.logs import LogLine
 from bugbuster.redact import redact
 from bugbuster.stack import Frame, compute_fingerprint
 
@@ -66,7 +67,14 @@ def build_sample() -> bytes:
             with_example=False,
         ),
     ]
-    drops = wire.encode(wire.drops_item(DropCounts(2, 3, 4)))
+    fields = {"order": 42, "tags": ["new", None], "error": "ValueError: it broke"}
+    records += [
+        wire.build_log_record(
+            LogLine(1765447202.25, level, "app.orders", "order placed", fields), sequence, service
+        )
+        for sequence, level in enumerate((10, 20, 30, 40))
+    ]
+    drops = wire.encode(wire.drops_item(DropCounts(2, 3, 4, 5)))
     return b"".join(record.data for record in records) + drops
 
 

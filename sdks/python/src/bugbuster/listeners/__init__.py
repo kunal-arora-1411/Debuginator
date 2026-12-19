@@ -1,6 +1,6 @@
-"""Listeners: where errors come from.
+"""Listeners: where errors and log lines come from.
 
-Each has `install(on_error)`, which starts calling `on_error` for every error, and returns a
+Each has an `install` function, which starts calling back for every one of them, and returns a
 function that stops it.
 """
 
@@ -9,20 +9,26 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from bugbuster.stack import Frame
 
 
 @dataclass(frozen=True, slots=True)
-class LoggedError:
+class Logged:
+    """One call to a logger, at any level."""
+
+    timestamp: float
+    level: int  # as in `logging`
     logger: str
-    # A function, because formatting is only needed for the first of many repeats.
+    # Functions, because an error that repeats needs neither.
     get_message: Callable[[], str]
-    error: BaseException | None
+    get_fields: Callable[[], dict[str, Any]]  # the extra data the app logged with it
+    error: BaseException | None  # the exception it was logged with
     frame: Frame  # the line that logged it
 
 
-OnError = Callable[[LoggedError], None]
+OnLogged = Callable[[Logged], None]
 Uninstall = Callable[[], None]
 
 
