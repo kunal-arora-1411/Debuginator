@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Iterator
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 
 import pytest
@@ -160,3 +161,20 @@ def test_says_so_when_a_name_is_wrong(name, capsys):
     options = {"project": "p", "api_key": "key", "backend_url": "https://x.example"}
     assert bugbuster.init(**options, in_app_include=[name]) is False
     assert "takes module names" in capsys.readouterr().err
+
+
+def test_a_module_started_with_python_m(start, tmp_path):
+    """`python -m orders.worker` runs the module as `__main__`: only its spec still names it."""
+    path = tmp_path / "site-packages" / "orders" / "worker.py"
+    module_globals = {"__name__": "__main__", "__spec__": ModuleSpec("orders.worker", None)}
+    exec(compile("def work():\n    raise ValueError('boom')\n", str(path), "exec"), module_globals)
+
+    sent = start(in_app_include=["orders"])
+    try:
+        module_globals["work"]()
+    except ValueError as error:
+        bugbuster.capture_exception(error)
+    bugbuster.flush()
+
+    source = sent.examples[0]["source"]
+    assert (source["function"], source["file"]) == ("work", str(path))

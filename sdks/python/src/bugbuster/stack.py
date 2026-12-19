@@ -76,7 +76,7 @@ def _module_of_file(file: str) -> str | None:
     for name, module in list(sys.modules.items()):
         try:
             if getattr(module, "__file__", None) == file:
-                return name
+                return module_name(name, getattr(module, "__spec__", None))
         except Exception:  # a lazily loaded module may fail when looked at
             continue
     return None
@@ -108,7 +108,18 @@ def make_frame(
 
 def _frame_of(frame: FrameType, line: int | None) -> Frame:
     code = frame.f_code
-    return make_frame(code.co_name, code.co_filename, line, frame.f_globals.get("__name__"))
+    module = module_name(frame.f_globals.get("__name__"), frame.f_globals.get("__spec__"))
+    return make_frame(code.co_name, code.co_filename, line, module)
+
+
+def module_name(name: str | None, spec: object) -> str | None:
+    """A module's real name. One started with `python -m orders.worker` runs as `__main__`, and only
+    its spec still says `orders.worker`: without this, in_app_include would not match it."""
+    if name == "__main__":
+        spec_name = getattr(spec, "name", None)
+        if isinstance(spec_name, str) and spec_name:
+            return spec_name
+    return name if isinstance(name, str) else None
 
 
 def frames_of_error(error: BaseException) -> list[Frame]:

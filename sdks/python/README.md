@@ -149,7 +149,9 @@ The SDK tells your code from libraries' by where it is: anything under `site-pac
 library. It groups errors by your own lines, and the dashboard shows the line of yours where each
 one happened. If you install your app with `pip install .`, as many Docker images do, your code is
 in `site-packages` too, so name its packages in `in_app_include`. Changing either option changes
-how some errors are grouped, so they may show up once as new issues.
+how some errors are grouped, so they may show up once as new issues. Both take module names, as
+in `import`: a name that isn't one, such as `my-app`, turns reporting off, as a wrong backend URL
+does, and `init` says why on stderr.
 
 There are two more functions. `bugbuster.flush()` sends everything now, for serverless functions;
 it waits at most 2 seconds, or `flush(timeout=...)`. `bugbuster.shutdown()` does the same and stops,
