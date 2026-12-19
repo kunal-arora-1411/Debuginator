@@ -101,6 +101,8 @@ export class UdsServer {
   private readonly serviceOf = new WeakMap<Socket, ServiceContext>();
   /** The backend's latest instructions, as the line sent to every SDK; undefined until a send. */
   private directivesLine?: string;
+  /** When that line last went to every SDK. */
+  private directivesSentAt = 0;
   /**
    * When each fingerprint the backend named stops being suppressed, as an SDK would track it
    * (sdk-node/src/directives.ts). Used only for SDKs that never said hello, which cannot be told.
@@ -194,6 +196,11 @@ export class UdsServer {
    * Passes the backend's instructions to every connected SDK, when they change: sampling rates
    * and suppressed fingerprints. Not the pause (retryAfterSeconds) — that one is the Agent's to
    * honor (agent-protocol.ts).
+   *
+   * An SDK suppresses a fingerprint for SUPPRESSION_WINDOW_MS from when it is told, and the backend
+   * names it on every answer for as long as it should stay suppressed. So while the list is not
+   * empty, the same line goes out again halfway through the window, before the SDKs' windows run
+   * out, as every answer would renew them if they sent to the backend directly.
    */
   private updateDirectives(directives: Directives): void {
     // On every answer, even an unchanged one: each naming of a fingerprint starts its window again.
@@ -207,8 +214,12 @@ export class UdsServer {
 
     const { retryAfterSeconds: _ignored, ...forSdks } = directives;
     const line = encodeControlLine({ type: "directives", payload: forSdks });
-    if (line === this.directivesLine) return;
+    const renew =
+      forSdks.suppressFingerprints.length > 0 &&
+      now - this.directivesSentAt >= SUPPRESSION_WINDOW_MS / 2;
+    if (line === this.directivesLine && !renew) return;
     this.directivesLine = line;
+    this.directivesSentAt = now;
     for (const socket of this.talking) {
       if (socket.writable) socket.write(line);
     }
