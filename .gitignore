@@ -12,3 +12,4 @@ coverage/
 .vercel
 .env*
 .vs/
+__pycache__/
