@@ -140,6 +140,9 @@ BugBuster is down, errors are dropped and counted.
   or report it yourself.
 - **Loguru:** `logger.remove()` removes the SDK's listener as well, so call `init` after it.
 - **uWSGI:** start it with `--enable-threads`, or the background thread cannot run.
+- **Other ASGI servers:** the SDK sends what is left when Uvicorn stops, alone or under Gunicorn.
+  Hypercorn, Granian and Daphne are not covered yet, so errors from the last seconds before they
+  stop may be lost. Call `bugbuster.flush()` from your app's shutdown handler to send them.
 - **Not built yet:** shipping ordinary logs, linking errors to requests (URL, trace id), and
   root-cause links between services.
 
@@ -153,7 +156,7 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-The tests for forking, Gunicorn and Celery workers do not run on Windows; CI runs them.
+The tests for forking, Uvicorn, Gunicorn and Celery do not run on Windows; CI runs them.
 
 | File | Job |
 |---|---|
@@ -164,7 +167,7 @@ The tests for forking, Gunicorn and Celery workers do not run on Windows; CI run
 | `formatting.py`, `redact.py` | Turn an error into text, with private data taken out |
 | `wire.py` | The format that is sent. Must match [`packages/types`](https://github.com/kunal-arora-1411/Debuginator/blob/main/packages/types) |
 | `transport.py` | Sends it, over HTTPS or through the Agent |
-| `workers.py` | Sends what is left when a multiprocessing or Celery worker ends |
+| `workers.py` | Sends what is left when Uvicorn, or a multiprocessing or Celery worker, stops |
 
 Rules shared with the other SDKs are in [`sdks/contract`](https://github.com/kunal-arora-1411/Debuginator/blob/main/sdks/contract).
 

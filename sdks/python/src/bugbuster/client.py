@@ -40,7 +40,7 @@ from bugbuster.transport import (
     Transport,
     TransportError,
 )
-from bugbuster.workers import call_at_worker_exit
+from bugbuster.workers import call_at_server_stop, call_at_worker_exit
 
 DEFAULT_AGENT_SOCKET = "/var/run/bugbuster/agent.sock"
 FLUSH_INTERVAL_SECONDS = 5.0
@@ -181,6 +181,7 @@ class Client:
                 thread = threading.Thread(target=self._run, name="bugbuster", daemon=True)
                 thread.start()
                 self._thread = thread
+                call_at_server_stop(flush)
 
     def _run(self) -> None:
         stopping = self._stopping
