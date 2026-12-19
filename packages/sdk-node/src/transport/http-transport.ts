@@ -1,8 +1,10 @@
 import type { Directives, SampleDirective } from "@bugbusterhq/types";
 import {
+  CAPABILITY_SERVICE_ITEMS,
   DEFAULT_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RETRIES,
   DEFAULT_TOTAL_TIMEOUT_MS,
+  HEADER_CAPABILITIES,
   HEADER_CONFIG_VERSION,
   HEADER_RETRY_AFTER,
   HEADER_SAMPLE_DIRECTIVE,
@@ -74,9 +76,15 @@ function parseDirectivesFromHeaders(headers: Headers): Directives {
 
 export class HttpTransport implements Transport {
   private readonly fetchImpl: typeof fetch;
+  /** The backend has said (on a response) that it fills in a line's service from a service item. */
+  private serviceItems = false;
 
   constructor(private readonly options: HttpTransportOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  fillsInService(): boolean {
+    return this.serviceItems;
   }
 
   async send(payload: Buffer): Promise<Directives | undefined> {
@@ -100,6 +108,10 @@ export class HttpTransport implements Transport {
         });
 
         if (res.status === 202 || res.ok) {
+          const capabilities = res.headers.get(HEADER_CAPABILITIES) ?? "";
+          if (capabilities.split(",").some((c) => c.trim() === CAPABILITY_SERVICE_ITEMS)) {
+            this.serviceItems = true;
+          }
           return parseDirectivesFromHeaders(res.headers);
         }
 

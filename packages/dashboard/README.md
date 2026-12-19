@@ -1,6 +1,6 @@
 # @bugbusterhq/dashboard
 
-A read-only viewer for issues and logs against the Query API (`docs/api.md`). Still no auth flow, no settings,
+A read-only viewer for issues, logs and request routes against the Query API (`docs/api.md`). Still no auth flow, no settings,
 no build step, no framework — matching this project's own "build for validated need" principle
 (see `docs/architecture/ingest-pipeline.md` §10) — but the single HTML file now carries real
 day-to-day triage UX rather than a bare table + JSON dump, since that's a need real usage of this
@@ -85,11 +85,34 @@ A second tab (`#logs` is linkable) for application logs, newest first:
   normal paged view for exact history. It pauses while the tab is hidden and keeps at most 2,000
   lines in memory.
 
+## Routes view
+
+A third tab (`#routes` is linkable) for grouped request logs: what a service sends when its Express
+integration groups request logging (`logRequests: { group: true }`) instead of writing a line per
+request.
+
+- `GET /routes` for the chosen **time range, service and environment** (the same choices as the
+  Logs view; the dropdowns list what the logs and the routes name). One row per method and route
+  (service and environment under it when there is more than one): requests, the share answered
+  with a 5xx, p50 / p95 / p99 and max latency. Most requested first; click a column header to
+  sort. Shows at most the 500 most requested routes and says so when there are more.
+- Percentiles are read from a latency histogram, so they are within about 9% of the true value;
+  the summary line says so. Max and average are exact.
+- Click a row to open its detail **inline, under the row** (click again or press Esc to close):
+  requests, 5xx, average and max; p50 / p95 / p99; every status code with its count; and two
+  sparklines over the time range (`GET /routes/series`), requests and p95 latency, each with a
+  hover readout. Steps with 5xx answers are marked with a red tick under the requests line.
+- **Open *service* logs** switches to the Logs view filtered to the route's service and environment
+  over the same time range. It cannot narrow to the route itself: the full lines grouping keeps
+  (failed, slow, and the first, last and slowest of each route) carry `fields.route` and
+  `fields.kept`, but `GET /logs` cannot filter on fields yet. The detail says so.
+- A backend from before routes existed answers 404; the view says the backend needs updating.
+
 Everything from the wire is rendered as text, never HTML — a log line is untrusted input, and a line
 containing `<img onerror=...>` shows up literally.
 
 ## What it deliberately doesn't do
 
-No live updates for issues (only the Logs view's Live tail), no multi-org switcher, and no
+No live updates for issues or routes (only the Logs view's Live tail), no multi-org switcher, and no
 write or management actions: organizations and keys are managed on the backend's `/admin` page.
 Reasonable next additions once someone is using this daily and asking for them specifically.

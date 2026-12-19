@@ -1,4 +1,4 @@
-"""Servers that run an app in forked worker processes: Gunicorn and Celery."""
+"""Real servers: Uvicorn, Gunicorn and Celery."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from agent import running_agent
 from receiver import running_receiver
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "fork"), reason="there is no fork on Windows")
@@ -49,29 +50,92 @@ def index():
 """
 
 
+FLASK_APP = """
+import bugbuster
+from flask import Flask
+
+bugbuster.init(project="served", agent_socket_path="/none")
+app = Flask(__name__)
+
+@app.get("/")
+def index():
+    raise ValueError("flask broke")
+"""
+
+GUNICORN = ["gunicorn", "served:app", "--workers", "2", "--bind", "127.0.0.1:{port}"]
+GUNICORN_UVICORN = [*GUNICORN, "--worker-class", "uvicorn.workers.UvicornWorker"]
+UVICORN = ["uvicorn", "served:app", "--port", "{port}"]
+
+
+def served(command: list[str], port: int) -> list[str]:
+    return [sys.executable, "-m", *(part.format(port=port) for part in command)]
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def break_the_app(port: int) -> None:
+    """Asks for a page that fails, once the server is up."""
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/")
+        except urllib.error.HTTPError as error:
+            assert error.code == 500
+            return
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError("the server did not start")
+
+
 @pytest.mark.parametrize("preload", [[], ["--preload"]], ids=["normal", "preload"])
 def test_gunicorn_workers(tmp_path: Path, preload: list[str]):
     (tmp_path / "served.py").write_text(APP)
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-
-    with running_receiver() as receiver:
-        command = [sys.executable, "-m", "gunicorn", "served:app", "--workers", "2", *preload]
-        command += ["--worker-class", "uvicorn.workers.UvicornWorker", "--bind"]
-        with running([*command, f"127.0.0.1:{port}"], tmp_path, receiver.url):
-            deadline = time.monotonic() + 30
-            status = None
-            while status is None and time.monotonic() < deadline:
-                try:
-                    urllib.request.urlopen(f"http://127.0.0.1:{port}/")
-                except urllib.error.HTTPError as error:
-                    status = error.code
-                except OSError:
-                    time.sleep(0.1)
-            assert status == 500
-            [example, *_] = receiver.wait_for_errors(1)
+    port = free_port()
+    command = served([*GUNICORN_UVICORN, *preload], port)
+    with running_receiver() as receiver, running(command, tmp_path, receiver.url):
+        break_the_app(port)
+        [example, *_] = receiver.wait_for_errors(1)
     assert example["error"]["message"].startswith("worker ")
+    assert example["source"]["function"] == "index"
+
+
+@pytest.mark.parametrize(
+    ("app", "command"),
+    [
+        pytest.param(APP, UVICORN, id="uvicorn"),
+        pytest.param(APP, [*UVICORN, "--workers", "2"], id="uvicorn-workers"),
+        pytest.param(APP, GUNICORN_UVICORN, id="gunicorn-uvicorn"),
+        pytest.param(APP, [*GUNICORN_UVICORN, "--preload"], id="gunicorn-uvicorn-preload"),
+        pytest.param(FLASK_APP, GUNICORN, id="gunicorn"),
+    ],
+)
+def test_an_error_just_before_the_server_stops(tmp_path: Path, app: str, command: list[str]):
+    (tmp_path / "served.py").write_text(app)
+    port = free_port()
+    with running_receiver() as receiver:
+        with running(served(command, port), tmp_path, receiver.url):
+            break_the_app(port)
+        [example] = receiver.payloads("exemplar")
+    assert example["source"]["function"] == "index"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [pytest.param(UVICORN, id="uvicorn"), pytest.param(GUNICORN_UVICORN, id="gunicorn-uvicorn")],
+)
+def test_behind_the_agent(tmp_path: Path, command: list[str]):
+    """The stop hook sends the last error over the connection the SDK keeps to the Agent."""
+    with running_agent(tmp_path) as agent:
+        app = APP.replace('agent_socket_path="/none"', f"agent_socket_path={agent.path!r}")
+        (tmp_path / "served.py").write_text(app)
+        port = free_port()
+        with running(served(command, port), tmp_path, "http://127.0.0.1:9/unused"):
+            break_the_app(port)
+        [example] = agent.items("exemplar")
     assert example["source"]["function"] == "index"
 
 

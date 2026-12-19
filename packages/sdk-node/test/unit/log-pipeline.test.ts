@@ -10,10 +10,13 @@ let port: number;
 let posts: EnvelopeItem[][];
 /** POSTs left to reject (non-retryable 400) before accepting again; rejected bodies aren't kept. */
 let rejectNext: number;
+/** Whether this backend says it fills in a line's service from a `service` item. */
+let advertiseServiceItems: boolean;
 
 beforeEach(async () => {
   posts = [];
   rejectNext = 0;
+  advertiseServiceItems = false;
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -24,6 +27,7 @@ beforeEach(async () => {
         return;
       }
       posts.push(decodeEnvelopeItems(Buffer.concat(chunks)));
+      if (advertiseServiceItems) res.setHeader("X-BB-Capabilities", "service-items");
       res.writeHead(202).end();
     });
   });
@@ -232,5 +236,109 @@ describe("log ids sort in write order", () => {
     const late = newLogId(1_900_000_000_000);
     expect(early).toHaveLength(late.length);
     expect(late > early).toBe(true);
+  });
+});
+
+describe("log lines leave as they come, not every 5 seconds", () => {
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("a full batch is sent at once, long before the flush timer", async () => {
+    const c = client({ flushMaxBatchBytes: 2000, logFlushDelayMs: 60_000 }); // only size can trigger
+    for (let i = 0; i < 100; i++) c.log.info(`line ${i} ${"x".repeat(100)}`);
+    for (let i = 0; i < 20 && posts.length === 0; i++) await sleep(10);
+    expect(posts.length).toBeGreaterThan(0);
+    // Logs-only sends: the error path and drop counters wait for the regular flush.
+    expect(allItems().every((i) => i.type === "log")).toBe(true);
+
+    await c.shutdown();
+    expect(logItems().map((i) => i.payload.message.split(" ")[1])).toEqual(
+      Array.from({ length: 100 }, (_, i) => String(i)),
+    );
+  });
+
+  it("a quiet service's lines go after logFlushDelayMs", async () => {
+    const c = client({ logFlushDelayMs: 50 });
+    c.log.info("just one line");
+    for (let i = 0; i < 40 && posts.length === 0; i++) await sleep(10);
+    expect(logItems().map((i) => i.payload.message)).toEqual(["just one line"]);
+    await c.shutdown();
+  });
+
+  it("drops nothing at default settings when a busy service logs every request", async () => {
+    // 30,000 lines, 300 per turn of the event loop, as from a server answering requests.
+    const c = client();
+    for (let turn = 0; turn < 100; turn++) {
+      for (let i = 0; i < 300; i++) {
+        c.log.info(`GET /orders/${turn * 300 + i} 200 1.2ms`, { status: 200, durationMs: 1.2 });
+      }
+      await nextTurn();
+    }
+    await c.shutdown();
+    expect(logItems()).toHaveLength(30_000);
+    const metas = allItems().filter(
+      (i): i is Extract<EnvelopeItem, { type: "meta" }> => i.type === "meta",
+    );
+    expect(metas.reduce((sum, m) => sum + m.payload.droppedBufferFull, 0)).toBe(0);
+  }, 20_000);
+
+  it("processes a large backlog without a long event-loop pause", async () => {
+    // 50,000 lines written in one go: every one is waiting when processing starts.
+    const c = client({ logBufferBytes: 64 * 2 ** 20 });
+    for (let i = 0; i < 50_000; i++) c.log.info(`line ${i}`, { i });
+
+    let longestGapMs = 0;
+    let last = performance.now();
+    let spinning = true;
+    const spin = () => {
+      if (!spinning) return;
+      const now = performance.now();
+      longestGapMs = Math.max(longestGapMs, now - last);
+      last = now;
+      setImmediate(spin);
+    };
+    setImmediate(spin);
+    await c.shutdown();
+    spinning = false;
+
+    expect(logItems()).toHaveLength(50_000);
+    // Built all at once at the flush, this took most of a second. The bound is loose because a
+    // saturated machine (parallel test runs, CI) can pause the whole process, which shows up here
+    // as a gap too.
+    expect(longestGapMs).toBeLessThan(250);
+  }, 20_000);
+});
+
+describe("the service description, once per batch", () => {
+  it("sends it on every line until the backend says it fills it in, then once per batch", async () => {
+    advertiseServiceItems = true;
+    const c = client({ logFlushDelayMs: 30 });
+    c.log.info("first");
+    for (let i = 0; i < 40 && posts.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+    c.log.info("second");
+    c.log.info("third");
+    await c.shutdown();
+
+    // Before any response, the SDK cannot know: every line carries its service, as always.
+    const [first, ...later] = posts;
+    expect(first!.some((i) => i.type === "service")).toBe(false);
+    expect(first!.filter((i) => i.type === "log").every((i) => i.payload.service)).toBe(true);
+
+    // After the backend has said so: one service item, then lines without it.
+    const laterLines = later.flat().filter((i) => i.type === "log");
+    expect(laterLines.map((i) => i.payload.message)).toEqual(["second", "third"]);
+    expect(laterLines.every((i) => i.payload.service === undefined)).toBe(true);
+    const service = later.flat().find((i) => i.type === "service");
+    expect(service?.payload).toEqual({
+      name: "orders-api",
+      version: "2.3.1",
+      environment: "staging",
+    });
+    // The service item comes before the lines it applies to.
+    for (const post of later.filter((p) => p.some((i) => i.type === "log"))) {
+      expect(post.findIndex((i) => i.type === "service")).toBeLessThan(
+        post.findIndex((i) => i.type === "log"),
+      );
+    }
   });
 });

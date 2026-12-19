@@ -118,6 +118,26 @@ else:
 
 
 @needs_fork
+def test_a_forked_child_sends_its_own_log_lines_and_not_its_parents():
+    code = """
+import logging, os, bugbuster
+bugbuster.init(project="forker", agent_socket_path="/none", capture_logs="WARNING")
+log = logging.getLogger("forker")
+log.warning("from the parent")
+pid = os.fork()
+if pid == 0:
+    log.warning("from the child")
+else:
+    os.waitpid(pid, 0)
+"""
+    with running_receiver() as receiver:
+        result, _ = run_script(code, receiver.url)
+        assert result.returncode == 0, result.stderr
+        messages = sorted(line["message"] for line in receiver.payloads("log"))
+    assert messages == ["from the child", "from the parent"]
+
+
+@needs_fork
 def test_forking_while_another_thread_is_reporting():
     """The moment that leaves a lock held for good in the child."""
     code = """

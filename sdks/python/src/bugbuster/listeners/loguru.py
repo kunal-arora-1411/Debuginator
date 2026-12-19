@@ -10,11 +10,12 @@ import contextlib
 from typing import Any
 
 from bugbuster.guard import is_capturing, is_in_log_handlers
-from bugbuster.listeners import LoggedError, OnError, Uninstall, error_being_handled
+from bugbuster.listeners import Logged, OnLogged, Uninstall
 from bugbuster.stack import make_frame
 
 
-def install(on_error: OnError) -> Uninstall | None:
+def install(on_logged: OnLogged, level: int) -> Uninstall | None:
+    """Calls `on_logged` for everything logged at this level or above."""
     try:
         from loguru import logger
     except ImportError:
@@ -25,11 +26,11 @@ def install(on_error: OnError) -> Uninstall | None:
         if not is_capturing() and not is_in_log_handlers():
             # Otherwise Loguru would print our own mistakes to stderr.
             with contextlib.suppress(Exception):
-                on_error(_read(message.record))
+                on_logged(_read(message.record))
 
     sink_id = logger.add(
         sink,
-        level="ERROR",
+        level=level,  # Loguru numbers its levels as `logging` does
         # We read the record itself. An empty format also skips Loguru's own traceback formatting,
         # which prints the values of local variables.
         format=lambda _record: "",
@@ -42,12 +43,15 @@ def install(on_error: OnError) -> Uninstall | None:
     return uninstall
 
 
-def _read(record: Any) -> LoggedError:
+def _read(record: Any) -> Logged:
     message = str(record["message"])
     exception = record["exception"]
-    return LoggedError(
+    return Logged(
+        timestamp=record["time"].timestamp(),
+        level=record["level"].no,
         logger=record["name"] or "loguru",
         get_message=lambda: message,
-        error=(exception.value if exception else None) or error_being_handled(),
+        get_fields=lambda: record["extra"],
+        error=exception.value if exception else None,
         frame=make_frame(record["function"], record["file"].path, record["line"], record["name"]),
     )

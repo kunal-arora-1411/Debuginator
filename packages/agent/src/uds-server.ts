@@ -7,9 +7,21 @@ import type {
   EnvelopeItem,
   FoldDelta,
   Priority,
+  LogEntry,
+  RouteDelta,
+  ServiceContext,
 } from "@bugbusterhq/types";
-import { decodeEnvelopeItems, encodeEnvelope, splitIntoBatches } from "@bugbusterhq/types";
+import {
+  AGENT_PROTOCOL,
+  encodeControlLine,
+  encodeEnvelope,
+  MAX_PROTOCOL_LINE_CHARS,
+  splitIntoBatches,
+  SUPPRESSION_WINDOW_MS,
+  type Directives,
+} from "@bugbusterhq/types";
 import { mergeFoldDeltas } from "./merge-fold-deltas.js";
+import { mergeRouteDeltas } from "./merge-route-deltas.js";
 import {
   buildOutgoingEnvelope,
   type PrioritizedExemplar,
@@ -54,6 +66,12 @@ export interface UdsServerOptions {
   maxPendingLogBytes?: number;
   /** Max serialized size of log lines per outbound request (default 512 KB, pre-compression). */
   maxBatchBytes?: number;
+  /**
+   * Upper bound on stop() (default 10 s): half for open SDK connections to finish, half for the
+   * final send. Past it, stop() returns; what has not reached the backend by then is lost unless a
+   * disk spool is configured (a failed send is spooled).
+   */
+  stopTimeoutMs?: number;
 }
 
 /**
@@ -67,10 +85,29 @@ export class UdsServer {
   private pendingFolds: { priority: Priority; payload: FoldDelta }[] = [];
   private pendingExemplars: PrioritizedExemplar[] = [];
   private pendingMeta: DropCounters[] = [];
+  private pendingRoutes: RouteDelta[] = [];
   private pendingLogs: PrioritizedLog[] = [];
   private pendingLogBytes = 0;
   private droppedLogs = 0;
   private timer?: NodeJS.Timeout;
+  /** Connected SDKs, kept open (protocol 2) or writing one batch (protocol 1). */
+  private readonly sockets = new Set<Socket>();
+  /** The connections that said hello (protocol 2): the only ones the Agent ever writes to. */
+  private readonly talking = new Set<Socket>();
+  /**
+   * Per connection, the service its log lines come from when they leave it out: set by the last
+   * `service` item on that connection (envelope.ts). Lines are forwarded with it filled back in.
+   */
+  private readonly serviceOf = new WeakMap<Socket, ServiceContext>();
+  /** The backend's latest instructions, as the line sent to every SDK; undefined until a send. */
+  private directivesLine?: string;
+  /** When that line last went to every SDK. */
+  private directivesSentAt = 0;
+  /**
+   * When each fingerprint the backend named stops being suppressed, as an SDK would track it
+   * (sdk-node/src/directives.ts). Used only for SDKs that never said hello, which cannot be told.
+   */
+  private readonly suppressedUntil = new Map<string, number>();
 
   constructor(private readonly options: UdsServerOptions) {
     this.server = createServer((socket) => this.handleConnection(socket));
@@ -79,13 +116,117 @@ export class UdsServer {
     });
   }
 
+  /**
+   * Items are read line by line as they arrive (agent-protocol.ts): an SDK that keeps its
+   * connection open writes batch after batch on it, and one that writes a single batch and closes
+   * (protocol 1) is read the same way. A connection that says hello is answered with a hello and
+   * the backend's latest instructions, and gets each new set of instructions after that.
+   */
   private handleConnection(socket: Socket): void {
-    const chunks: Buffer[] = [];
-    socket.on("data", (chunk: Buffer) => chunks.push(chunk));
-    socket.on("end", () => this.ingestItems(decodeEnvelopeItems(Buffer.concat(chunks))));
+    this.sockets.add(socket);
+    socket.setEncoding("utf8"); // a multi-byte character split across chunks is decoded whole
+    let partial = "";
+    socket.on("data", (chunk: string) => {
+      let start = 0;
+      for (let nl = chunk.indexOf("\n"); nl !== -1; nl = chunk.indexOf("\n", start)) {
+        const line = partial + chunk.slice(start, nl);
+        partial = "";
+        start = nl + 1;
+        this.ingestLine(line, socket);
+      }
+      partial += chunk.slice(start);
+      // Only a broken or hostile client sends a line this long; drop it rather than buffer it.
+      if (partial.length > MAX_PROTOCOL_LINE_CHARS) socket.destroy();
+    });
+    socket.on("end", () => {
+      this.ingestLine(partial, socket); // a stream cut mid-line: the tail parses or is dropped
+      partial = "";
+    });
+    socket.on("close", () => {
+      this.sockets.delete(socket);
+      this.talking.delete(socket);
+    });
     socket.on("error", () => {
       // One misbehaving client connection must not affect any other client or the Agent itself.
     });
+  }
+
+  private applyResult(result: { directives?: Directives }): void {
+    if (result.directives) this.updateDirectives(result.directives);
+  }
+
+  private ingestLine(line: string, socket: Socket): void {
+    if (line.length === 0) return;
+    try {
+      const item = JSON.parse(line) as EnvelopeItem | { type: "hello" };
+      if (
+        item.type === "exemplar" &&
+        !this.talking.has(socket) &&
+        this.isSuppressed(item.payload.fingerprint)
+      ) {
+        // An SDK that never said hello (protocol 1) was not told the backend has enough examples
+        // of this error, so the Agent drops them for it. Its count still arrives in the fold.
+        return;
+      }
+      if (item.type === "hello") {
+        this.talking.add(socket);
+        socket.write(
+          encodeControlLine({ type: "hello", payload: { protocol: AGENT_PROTOCOL } }) +
+            (this.directivesLine ?? ""),
+        );
+        return;
+      }
+      if (item.type === "service") {
+        this.serviceOf.set(socket, item.payload);
+        return;
+      }
+      if (item.type === "log" && item.payload.service === undefined) {
+        const service = this.serviceOf.get(socket);
+        if (service === undefined) return; // no service to give it: it could not be stored
+        this.ingestItems([{ ...item, payload: { ...item.payload, service } }]);
+        return;
+      }
+      this.ingestItems([item]);
+    } catch {
+      // A corrupt or truncated line from an untrusted sender is dropped, never thrown.
+    }
+  }
+
+  /**
+   * Passes the backend's instructions to every connected SDK, when they change: sampling rates
+   * and suppressed fingerprints. Not the pause (retryAfterSeconds) — that one is the Agent's to
+   * honor (agent-protocol.ts).
+   *
+   * An SDK suppresses a fingerprint for SUPPRESSION_WINDOW_MS from when it is told, and the backend
+   * names it on every answer for as long as it should stay suppressed. So while the list is not
+   * empty, the same line goes out again halfway through the window, before the SDKs' windows run
+   * out, as every answer would renew them if they sent to the backend directly.
+   */
+  private updateDirectives(directives: Directives): void {
+    // On every answer, even an unchanged one: each naming of a fingerprint starts its window again.
+    const now = Date.now();
+    for (const [fingerprint, until] of this.suppressedUntil) {
+      if (until <= now) this.suppressedUntil.delete(fingerprint);
+    }
+    for (const fingerprint of directives.suppressFingerprints) {
+      this.suppressedUntil.set(fingerprint, now + SUPPRESSION_WINDOW_MS);
+    }
+
+    const { retryAfterSeconds: _ignored, ...forSdks } = directives;
+    const line = encodeControlLine({ type: "directives", payload: forSdks });
+    const renew =
+      forSdks.suppressFingerprints.length > 0 &&
+      now - this.directivesSentAt >= SUPPRESSION_WINDOW_MS / 2;
+    if (line === this.directivesLine && !renew) return;
+    this.directivesLine = line;
+    this.directivesSentAt = now;
+    for (const socket of this.talking) {
+      if (socket.writable) socket.write(line);
+    }
+  }
+
+  private isSuppressed(fingerprint: string): boolean {
+    return (this.suppressedUntil.get(fingerprint) ?? 0) > Date.now();
   }
 
   private ingestItems(items: EnvelopeItem[]): void {
@@ -97,10 +238,13 @@ export class UdsServer {
           priority: item.priority,
           payload: item.payload as BugBusterEvent,
         });
-      } else if (item.type === "log") {
-        this.acceptLog({ priority: item.priority, payload: item.payload });
+      } else if (item.type === "log" && item.payload.service !== undefined) {
+        // Checked just above: a line with its service, the only kind that can be stored.
+        this.acceptLog({ priority: item.priority, payload: item.payload as LogEntry });
       } else if (item.type === "meta") {
         this.pendingMeta.push(item.payload);
+      } else if (item.type === "route") {
+        this.pendingRoutes.push(item.payload);
       }
     }
   }
@@ -123,6 +267,11 @@ export class UdsServer {
     this.pendingLogBytes += bytes;
   }
 
+  /** Where this Agent listens. */
+  get socketPath(): string {
+    return this.options.socketPath;
+  }
+
   async start(): Promise<void> {
     if (existsSync(this.options.socketPath)) {
       unlinkSync(this.options.socketPath); // stale socket file left by a previous crashed run
@@ -133,19 +282,45 @@ export class UdsServer {
     this.timer.unref();
   }
 
+  /**
+   * Stops accepting connections, waits for the open ones to finish (each is an SDK writing a
+   * batch), then sends everything held: a graceful restart loses nothing the Agent was holding.
+   * Before, stop() only closed the socket, and up to a flush interval of errors and logs was lost
+   * on every restart.
+   */
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+    const half = (this.options.stopTimeoutMs ?? 10_000) / 2;
+    const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
+    // Kept connections never end on their own: ask each SDK to finish. It sends what it has
+    // already written, then closes; close() above resolves when the last one has.
+    for (const socket of this.sockets) socket.end();
+    await Promise.race([closed, sleep(half)]);
+    for (const socket of this.sockets) socket.destroy(); // still there after the grace period
+    await Promise.race([this.flush(), sleep(half)]);
   }
 
-  async flush(): Promise<void> {
+  private flushing: Promise<void> = Promise.resolve();
+
+  /**
+   * One flush at a time. A periodic flush still sending when stop() runs is waited for: its batch
+   * was already taken from the pending lists, so a second flush would find nothing, return at once
+   * and let the process exit with that batch in flight.
+   */
+  flush(): Promise<void> {
+    const run = () => this.flushOnce().catch(() => undefined);
+    this.flushing = this.flushing.then(run, run);
+    return this.flushing;
+  }
+
+  private async flushOnce(): Promise<void> {
     // Replay anything spooled from a previous failed send first, so retried batches go out
     // before newer data — best-effort ordering, not a strict guarantee at pilot scale.
     if (this.options.spool) {
       const spooled = await this.options.spool.drainAll();
       for (const payload of spooled) {
         try {
-          await this.options.httpClient.send(payload);
+          this.applyResult(await this.options.httpClient.send(payload));
         } catch {
           await this.options.spool.write(payload); // still down — re-spool and try again later
         }
@@ -154,6 +329,7 @@ export class UdsServer {
 
     if (
       this.pendingFolds.length === 0 &&
+      this.pendingRoutes.length === 0 &&
       this.pendingExemplars.length === 0 &&
       this.pendingLogs.length === 0 &&
       this.droppedLogs === 0
@@ -200,6 +376,7 @@ export class UdsServer {
           meta,
           agentVersion: AGENT_VERSION,
           logs: firstLogs,
+          routes: mergeRouteDeltas(this.pendingRoutes),
         }),
       ),
       ...remainingLogBatches.map((batch) =>
@@ -219,13 +396,14 @@ export class UdsServer {
     this.pendingFolds = [];
     this.pendingExemplars = [];
     this.pendingMeta = [];
+    this.pendingRoutes = [];
     this.pendingLogs = [];
     this.pendingLogBytes = 0;
     this.droppedLogs = 0;
 
     for (const payload of payloads) {
       try {
-        await this.options.httpClient.send(payload);
+        this.applyResult(await this.options.httpClient.send(payload));
       } catch {
         if (this.options.spool) await this.options.spool.write(payload);
         // no spool configured: batch is lost, matching the SDK's own documented behavior when its
@@ -233,4 +411,8 @@ export class UdsServer {
       }
     }
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
 }

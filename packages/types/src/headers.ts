@@ -11,6 +11,17 @@ export const HEADER_SUPPRESS_FINGERPRINTS = "X-BB-Suppress-Fingerprints";
 export const HEADER_RETRY_AFTER = "X-BB-Retry-After";
 export const HEADER_CONFIG_VERSION = "X-BB-Config-Version";
 
+/**
+ * What a backend accepts beyond the original format, on every ingest response — so an SDK uses a
+ * newer form only once it knows the receiver reads it. Comma-separated.
+ *
+ * `service-items`: log lines may leave out `service`, taking it from the last `service` item
+ * before them in the same body (envelope.ts) — the service description sent once per batch
+ * instead of on every line.
+ */
+export const HEADER_CAPABILITIES = "X-BB-Capabilities";
+export const CAPABILITY_SERVICE_ITEMS = "service-items";
+
 /** Per-event-type sample rate, 0.0-1.0. e.g. {"error":1.0,"log":0.02,"span":0.005} */
 export const SampleDirectiveSchema = z.object({
   error: z.number().min(0).max(1),

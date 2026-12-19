@@ -28,6 +28,12 @@ class FakeTransport:
         self.payloads.append(payload)
         return self.directives
 
+    def close(self, timeout: float) -> None:
+        pass
+
+    def after_fork(self) -> None:
+        pass
+
     def _items(self, kind: str) -> list[dict[str, Any]]:
         items = [json.loads(line) for payload in self.payloads for line in payload.splitlines()]
         for item in items:
@@ -41,6 +47,10 @@ class FakeTransport:
     @property
     def examples(self) -> list[dict[str, Any]]:
         return self._items("exemplar")
+
+    @property
+    def logs(self) -> list[dict[str, Any]]:
+        return self._items("log")
 
     @property
     def drops(self) -> list[dict[str, Any]]:
