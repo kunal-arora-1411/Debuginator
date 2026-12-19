@@ -1,0 +1,60 @@
+name: Go SDK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "sdks/**"
+      - "packages/types/**"
+      - ".github/workflows/go.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # The oldest Go the SDK supports (go.mod), and the newest.
+        go: ["1.22", "stable"]
+        include:
+          - os: windows-latest
+            go: "stable"
+    defaults:
+      run:
+        working-directory: sdks/go
+    env:
+      # Test with exactly this Go, instead of letting it fetch a newer toolchain.
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: sdks/go/go.sum
+
+      - name: gofmt
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - run: go vet ./...
+
+      # The race detector needs cgo, which Windows runners don't set up for Go.
+      - name: go test -race
+        if: runner.os == 'Linux'
+        run: go test -race ./...
+
+      - name: go test
+        if: runner.os != 'Linux'
+        run: go test ./...

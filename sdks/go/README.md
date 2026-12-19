@@ -97,9 +97,13 @@ the rest.
 ## Development
 
 ```bash
+gofmt -l .
 go vet ./...
 go test -race ./...
 ```
+
+CI runs the same checks on every pull request that touches `sdks/` or `packages/types`, with Go 1.22 and
+the latest Go (`.github/workflows/go.yml`).
 
 The tests check what the SDK sends against [`sdks/contract`](../contract), the files every
 BugBuster SDK is tested against.
