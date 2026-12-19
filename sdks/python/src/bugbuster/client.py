@@ -110,6 +110,7 @@ class Client:
         if not self._stopping.is_set():
             self._stopping = threading.Event()
             self._start_fresh()
+            self._transport.after_fork()
 
     def listen(self) -> None:
         level = logging.ERROR
@@ -236,7 +237,7 @@ class Client:
                 thread = threading.Thread(target=self._run, name="bugbuster", daemon=True)
                 thread.start()
                 self._thread = thread
-                call_at_server_stop(flush)
+                call_at_server_stop(_at_server_stop)
 
     def _run(self) -> None:
         """Sends errors every 5 seconds, and log lines every second or as soon as a batch's
@@ -285,6 +286,14 @@ class Client:
             thread.join(timeout)
         except Exception as problem:  # Python starts no threads while it is exiting
             self._debug(f"could not send errors: {problem!r}")
+
+    def send_before_exit(self, timeout: float = EXIT_TIMEOUT_SECONDS) -> None:
+        """Sends what is left and lets go of the Agent once it has read it, all within `timeout`
+        seconds: for a server that has stopped, whose process may end as soon as this returns.
+        Reporting carries on, in case it does not."""
+        deadline = time.monotonic() + timeout
+        self.flush_within(timeout)
+        self._transport.close(deadline - time.monotonic())
 
     def _flush(self, *, logs_only: bool = False) -> None:
         if time.monotonic() < self._paused_until:
@@ -360,9 +369,11 @@ class Client:
         self._listeners.clear()
         self._stopping.set()
         self._wake.set()  # the background thread sends what is left, and then ends
+        deadline = time.monotonic() + timeout
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout)
+        self._transport.close(deadline - time.monotonic())
 
     def _debug(self, message: str) -> None:
         if self._options.debug:
@@ -542,6 +553,12 @@ def _ingest_url(backend_url: str | None) -> str:
         raise ValueError("the backend URL must start with https:// or http://")
     # The dashboard takes the URL without /ingest, so people paste either one.
     return backend_url.rstrip("/") + "/ingest" if parts.path in ("", "/") else backend_url
+
+
+def _at_server_stop() -> None:
+    client = _client
+    if client is not None:
+        client.send_before_exit()
 
 
 def _after_fork() -> None:
